@@ -1,0 +1,69 @@
+{
+  "common": {
+    "brand": "Seedext",
+    "title": "Réunions · Seedext",
+    "demo": "Mode démo",
+    "viewer": "Utilisateur de démonstration",
+    "usersError": "Impossible de charger les utilisateurs.",
+    "noUsers": "Aucun utilisateur disponible.",
+    "retry": "Réessayer",
+    "loading": "Chargement",
+    "notifications": "Notifications"
+  },
+  "meetings": {
+    "back": "Retour aux réunions",
+    "listError": "Réunions indisponibles.",
+    "heading": "Mes réunions",
+    "empty": "Aucune réunion accessible.",
+    "unavailable": "Réunion indisponible",
+    "none": "Aucune réunion",
+    "backToList": "Retour à la liste",
+    "detailError": "Réunion indisponible ou accès retiré.",
+    "imported": "Audio importé",
+    "assistant": "Assistant de réunion"
+  },
+  "access": {
+    "owner": "Propriétaire",
+    "participant": "Participant",
+    "shared": "Lecture seule"
+  },
+  "results": {
+    "approved": "Résultats approuvés",
+    "heading": "Résultats de l’extraction",
+    "empty": "Aucun résultat approuvé pour le moment.",
+    "action": "Action",
+    "decision": "Décision",
+    "done": "Terminée"
+  },
+  "review": {
+    "DRAFT": "Brouillon",
+    "APPROVED": "Approuvé",
+    "REJECTED": "Rejeté"
+  },
+  "transcript": {
+    "error": "Transcription indisponible.",
+    "heading": "Transcription",
+    "less": "Réduire",
+    "empty": "Aucune intervention.",
+    "more": "Voir la suite"
+  },
+  "extraction": {
+    "statusError": "État de l’extraction indisponible.",
+    "completed": "Extraction terminée",
+    "noResults": "Extraction terminée · Aucun élément détecté",
+    "started": "Extraction lancée",
+    "failed": "Échec de l’extraction",
+    "queued": "Extraction en attente",
+    "running": "Extraction en cours",
+    "heading": "Actions et décisions",
+    "startError": "Le service n’a pas pu démarrer l’extraction.",
+    "simulationError": "La simulation a échoué. Vous pouvez relancer l’extraction.",
+    "background": "Vous pouvez consulter une autre réunion pendant le traitement.",
+    "description": "Identifiez les actions et les décisions de cette réunion à partir de sa transcription.",
+    "progress": "Progression",
+    "sending": "Envoi…",
+    "retry": "Relancer l’extraction",
+    "start": "Lancer l’extraction",
+    "requestError": "La demande a échoué. Vérifiez votre connexion et réessayez."
+  }
+}

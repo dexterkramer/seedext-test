@@ -1,6 +1,6 @@
 # Seedext
 
-M09 adds a French meeting workspace to the meeting API, PostgreSQL 17, RabbitMQ 4 and Temporal worker. Meetings start with empty results. The simulator requires no model credentials.
+M09 adds a French and English meeting workspace to the meeting API, PostgreSQL 17, RabbitMQ 4 and Temporal worker. Meetings start with empty results. The simulator requires no model credentials.
 
 ## Start the local demo
 
@@ -25,7 +25,9 @@ pnpm install --frozen-lockfile
 pnpm dev:web
 ```
 
-Open the local URL printed by Vite (normally http://localhost:5173). Select `u-102` in the top right and open the week 1 meeting (`m-001`). Choose **Lancer l’extraction**, visit another meeting, then return or reload. The workspace reads progress and results from the API. With the failure simulator enabled, choose **Relancer l’extraction** after the first failure.
+Open the local URL printed by Vite (normally http://localhost:5173). The interface uses the first French or English language in your browser preferences, defaulting to English. Reload after changing preferences. Meeting content stays in its original language.
+
+Select `u-102` in the top right and open the week 1 meeting (`m-001`). Choose **Start extraction** (**Lancer l’extraction**), visit another meeting, then return or reload. The workspace reads progress and results from the API. With the failure simulator enabled, choose **Retry extraction** (**Relancer l’extraction**) after the first failure.
 
 Switch to `u-101` and reopen the same meeting. This viewer has read-only access to approved results. The transcript and drafts stay private. The tab remembers only the selected public demo ID in session storage. Anyone can switch demo identities. Use synthetic data only.
 

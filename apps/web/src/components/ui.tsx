@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import type { ComponentProps } from 'react';
 import { RefreshCw } from 'lucide-react';
 
@@ -26,7 +27,7 @@ export function Card({ className = '', ...props }: ComponentProps<'section'>) {
 }
 export function Skeleton() {
   return (
-    <div role="status" aria-label="Chargement" className="space-y-4 py-6">
+    <div role="status" aria-label={t.common.loading} className="space-y-4 py-6">
       {['w-2/3', 'w-full', 'w-4/5'].map((width) => (
         <div
           key={width}
@@ -47,7 +48,7 @@ export function LoadError({ retry, label }: { retry: () => void; label: string }
       <p>{label}</p>
       <Button onClick={retry}>
         <RefreshCw />
-        Réessayer
+        {t.common.retry}
       </Button>
     </div>
   );

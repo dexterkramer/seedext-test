@@ -1,3 +1,4 @@
+import { t, percent } from './i18n';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, LoaderCircle, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react';
@@ -61,13 +62,12 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
   }, [run?.state, run?.generation, meetingId, cache, api]);
 
   if (status.isPending) return <Skeleton />;
-  if (status.isError)
-    return <LoadError retry={status.refetch} label="État de l’extraction indisponible." />;
+  if (status.isError) return <LoadError retry={status.refetch} label={t.extraction.statusError} />;
   if (run?.state === 'COMPLETED')
     return (
       <p role="status" className="mb-6 flex items-center gap-2 text-sm font-medium text-primary">
         <CircleCheck size={18} />
-        Extraction terminée{empty ? ' · Aucun élément détecté' : ''}
+        {empty ? t.extraction.noResults : t.extraction.completed}
       </p>
     );
   const failed = run?.state === 'FAILED';
@@ -77,7 +77,7 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
       onSuccess: (value: NonNullable<typeof run>) => {
         cache.setQueryData(statusOptions.queryKey, value);
         if (value.state === 'PENDING' || value.state === 'PROCESSING')
-          toast.success('Extraction lancée');
+          toast.success(t.extraction.started);
       },
       onError: () => {
         void status.refetch();
@@ -100,41 +100,41 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
             <Sparkles />
           )}
           {failed
-            ? 'Échec de l’extraction'
+            ? t.extraction.failed
             : active
               ? run.state === 'PENDING'
-                ? 'Extraction en attente'
-                : 'Extraction en cours'
-              : 'Actions et décisions'}
+                ? t.extraction.queued
+                : t.extraction.running
+              : t.extraction.heading}
         </h3>
         <p className="mt-2 mb-4 text-sm leading-6">
           {failed
             ? run.errorCode === 'START_FAILED'
-              ? 'Le service n’a pas pu démarrer l’extraction.'
-              : 'La simulation a échoué. Vous pouvez relancer l’extraction.'
+              ? t.extraction.startError
+              : t.extraction.simulationError
             : active
-              ? 'Vous pouvez consulter une autre réunion pendant le traitement.'
-              : 'Identifiez les actions et les décisions de cette réunion à partir de sa transcription.'}
+              ? t.extraction.background
+              : t.extraction.description}
         </p>
         {active ? (
           <div className="flex items-center gap-3">
             <progress
               className="w-full accent-primary"
-              aria-label="Progression"
+              aria-label={t.extraction.progress}
               value={run.progress}
               max={100}
             />
-            <b className="whitespace-nowrap text-sm">{run.progress} %</b>
+            <b className="whitespace-nowrap text-sm">{percent.format(run.progress / 100)}</b>
           </div>
         ) : (
           <Button disabled={busy} onClick={launch}>
             {failed ? <RotateCcw /> : <Sparkles />}
-            {busy ? 'Envoi…' : failed ? 'Relancer l’extraction' : 'Lancer l’extraction'}
+            {busy ? t.extraction.sending : failed ? t.extraction.retry : t.extraction.start}
           </Button>
         )}
         {error && !active && (
           <p className="mt-3 text-sm text-red-800" role="alert">
-            La demande a échoué. Vérifiez votre connexion et réessayez.
+            {t.extraction.requestError}
           </p>
         )}
       </div>

@@ -5,6 +5,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './App';
 import { useViewer } from './viewer';
 
+vi.hoisted(() => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-GB', 'fr']);
+});
+
 const directory = [
   { id: 'u-101', name: 'Alice' },
   { id: 'u-102', name: 'Bob' },
@@ -46,8 +50,8 @@ afterEach(() => {
 test('renders the Seedext workspace, handles an empty list and keeps navigation scoped', async () => {
   mount((path) => (path === 'meetings.list' ? [] : null));
   expect(screen.getByText('Seedext')).toBeTruthy();
-  expect(await screen.findByText('Aucune réunion accessible.')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Lancer l’extraction' })).toBeNull();
+  expect(await screen.findByText('No meetings available.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Start extraction' })).toBeNull();
 });
 
 test('switch aborts the old transcript and clears private content even on a late response', async () => {
@@ -65,18 +69,19 @@ test('switch aborts the old transcript and clears private content even on a late
     }
     return null;
   });
-  await screen.findByRole('button', { name: 'Lancer l’extraction' });
+  await screen.findByRole('button', { name: 'Start extraction' });
+  expect(screen.getByText('Actions and decisions')).toBeTruthy();
   expect(pending?.aborted).toBe(false);
-  fireEvent.change(screen.getByLabelText('Utilisateur de démonstration'), {
+  fireEvent.change(screen.getByLabelText('Demo user'), {
     target: { value: 'u-102' },
   });
-  await screen.findByText('Lecture seule');
+  await screen.findByText('Read-only');
   expect(pending?.aborted).toBe(true);
   await act(async () => {
     finish({ segments: [{ id: 's1', speaker: 'Private', text: 'Sensitive', start: 0 }] });
   });
   expect(screen.queryByText('Sensitive')).toBeNull();
-  expect(screen.queryByText('Propriétaire')).toBeNull();
+  expect(screen.queryByText('Owner')).toBeNull();
   expect(screen.queryAllByText(summary.title)).toHaveLength(0);
   expect(paths.filter((path) => path === 'extraction.status')).toHaveLength(1);
   expect(paths.filter((path) => path === 'meetings.transcript')).toHaveLength(1);
@@ -92,6 +97,6 @@ test('shows a recoverable error without leaking transport details', async () => 
   await screen.findByRole('alert');
   expect(document.body.textContent).not.toContain('private-canary');
   offline = false;
-  fireEvent.click(screen.getAllByRole('button', { name: 'Réessayer' })[0]!);
-  await screen.findByText('Aucune réunion accessible.');
+  fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]!);
+  await screen.findByText('No meetings available.');
 });

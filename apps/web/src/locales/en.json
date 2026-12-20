@@ -1,0 +1,69 @@
+{
+  "common": {
+    "brand": "Seedext",
+    "title": "Meetings · Seedext",
+    "demo": "Demo mode",
+    "viewer": "Demo user",
+    "usersError": "Unable to load users.",
+    "noUsers": "No users available.",
+    "retry": "Try again",
+    "loading": "Loading",
+    "notifications": "Notifications"
+  },
+  "meetings": {
+    "back": "Back to meetings",
+    "listError": "Meetings unavailable.",
+    "heading": "My meetings",
+    "empty": "No meetings available.",
+    "unavailable": "Meeting unavailable",
+    "none": "No meetings",
+    "backToList": "Back to list",
+    "detailError": "Meeting unavailable or access revoked.",
+    "imported": "Imported audio",
+    "assistant": "Meeting assistant"
+  },
+  "access": {
+    "owner": "Owner",
+    "participant": "Participant",
+    "shared": "Read-only"
+  },
+  "results": {
+    "approved": "Approved results",
+    "heading": "Extraction results",
+    "empty": "No approved results yet.",
+    "action": "Action",
+    "decision": "Decision",
+    "done": "Completed"
+  },
+  "review": {
+    "DRAFT": "Draft",
+    "APPROVED": "Approved",
+    "REJECTED": "Rejected"
+  },
+  "transcript": {
+    "error": "Transcript unavailable.",
+    "heading": "Transcript",
+    "less": "Show less",
+    "empty": "No speech recorded.",
+    "more": "Show more"
+  },
+  "extraction": {
+    "statusError": "Extraction status unavailable.",
+    "completed": "Extraction complete",
+    "noResults": "Extraction complete · No items found",
+    "started": "Extraction started",
+    "failed": "Extraction failed",
+    "queued": "Extraction queued",
+    "running": "Extraction in progress",
+    "heading": "Actions and decisions",
+    "startError": "The service could not start extraction.",
+    "simulationError": "The simulation failed. You can retry extraction.",
+    "background": "You can open another meeting while extraction runs.",
+    "description": "Identify actions and decisions in this meeting’s transcript.",
+    "progress": "Progress",
+    "sending": "Sending…",
+    "retry": "Retry extraction",
+    "start": "Start extraction",
+    "requestError": "The request failed. Check your connection and try again."
+  }
+}

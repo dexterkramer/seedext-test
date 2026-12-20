@@ -3,6 +3,10 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, expect, inject, test, vi } from 'vitest';
 import { App } from '../src/App';
 
+vi.hoisted(() => {
+  vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-CA', 'en']);
+});
+
 // Do not dump private transcript markup on assertion failures.
 configure({ getElementError: (message) => new Error(message ?? 'Missing element') });
 afterEach(() => {

@@ -1,3 +1,4 @@
+import { t, minutes } from './i18n';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -20,26 +21,24 @@ import { Card, LoadError, Skeleton } from './components/ui';
 import { Extraction } from './Extraction';
 
 type Detail = z.infer<typeof meetingDetail>;
-const access = { owner: 'Propriétaire', participant: 'Participant', shared: 'Lecture seule' };
 
 export function Meeting({ meetingId }: { meetingId: string }) {
   const api = useTRPC();
   const detail = useQuery(api.meetings.get.queryOptions({ meetingId }, cancellable));
   if (detail.isPending) return <Skeleton />;
-  if (detail.isError)
-    return <LoadError retry={detail.refetch} label="Réunion indisponible ou accès retiré." />;
+  if (detail.isError) return <LoadError retry={detail.refetch} label={t.meetings.detailError} />;
   const meeting = detail.data;
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3 text-xs font-medium text-muted">
         <span className="tag">
           <LockKeyhole size={13} />
-          {access[meeting.access]}
+          {t.access[meeting.access]}
         </span>
         {meeting.access !== 'shared' && (
           <span className="inline-flex items-center gap-1.5">
             <AudioLines size={15} />
-            {meeting.source === 'IMPORT' ? 'Audio importé' : 'Assistant de réunion'}
+            {meeting.source === 'IMPORT' ? t.meetings.imported : t.meetings.assistant}
           </span>
         )}
       </div>
@@ -57,7 +56,7 @@ export function Meeting({ meetingId }: { meetingId: string }) {
         <span>
           <Clock3 />
           {dateLabel(meeting.startedAt, { hour: '2-digit', minute: '2-digit' })}
-          {meeting.access !== 'shared' && ' · ' + meeting.durationMinutes + ' min'}
+          {meeting.access !== 'shared' && ' · ' + minutes.format(meeting.durationMinutes)}
         </span>
         {meeting.access !== 'shared' && (
           <span>
@@ -83,11 +82,9 @@ function Results({ meeting }: { meeting: Detail }) {
   return (
     <section className="mb-8 space-y-3">
       <h3 className="section-title">
-        {meeting.access === 'shared' ? 'Résultats approuvés' : 'Résultats de l’extraction'}
+        {meeting.access === 'shared' ? t.results.approved : t.results.heading}
       </h3>
-      {!meeting.results.length && (
-        <p className="text-sm text-muted">Aucun résultat approuvé pour le moment.</p>
-      )}
+      {!meeting.results.length && <p className="text-sm text-muted">{t.results.empty}</p>}
       {meeting.results.map((item) => (
         <Card key={item.id} className="flex items-start gap-4 p-5">
           <span className={item.kind === 'ACTION' ? 'symbol' : 'symbol decision'}>
@@ -95,18 +92,11 @@ function Results({ meeting }: { meeting: Detail }) {
           </span>
           <div>
             <div className="mb-1.5 flex flex-wrap gap-2 text-xs font-semibold text-muted">
-              {item.kind === 'ACTION' ? 'Action' : 'Décision'}
-              {'reviewState' in item && (
-                <span>
-                  ·{' '}
-                  {
-                    { DRAFT: 'Brouillon', APPROVED: 'Approuvé', REJECTED: 'Rejeté' }[
-                      item.reviewState
-                    ]
-                  }
-                </span>
+              {item.kind === 'ACTION' ? t.results.action : t.results.decision}
+              {'reviewState' in item && <span>· {t.review[item.reviewState]}</span>}
+              {item.kind === 'ACTION' && item.actionStatus === 'DONE' && (
+                <span>· {t.results.done}</span>
               )}
-              {item.kind === 'ACTION' && item.actionStatus === 'DONE' && <span>· Terminée</span>}
             </div>
             <h4 className="font-semibold">{item.title}</h4>
             {item.description && <p className="mt-1 text-sm text-muted">{item.description}</p>}
@@ -129,22 +119,22 @@ function Transcript({ meetingId }: { meetingId: string }) {
   const [limit, setLimit] = useState(5);
   if (transcript.isPending) return <Skeleton />;
   if (transcript.isError)
-    return <LoadError retry={transcript.refetch} label="Transcription indisponible." />;
+    return <LoadError retry={transcript.refetch} label={t.transcript.error} />;
   const { segments } = transcript.data;
   return (
     <section>
       <div className="flex items-center justify-between gap-2 border-b border-line pb-4">
         <h3 className="section-title">
           <FileText size={20} />
-          Transcription
+          {t.transcript.heading}
         </h3>
         {limit > 5 && (
           <button className="text-button" onClick={() => setLimit(5)}>
-            Réduire <ChevronUp size={15} />
+            {t.transcript.less} <ChevronUp size={15} />
           </button>
         )}
       </div>
-      {!segments.length && <p className="py-4 text-sm text-muted">Aucune intervention.</p>}
+      {!segments.length && <p className="py-4 text-sm text-muted">{t.transcript.empty}</p>}
       {segments.slice(0, limit).map((segment) => (
         <article key={segment.id} className="turn">
           <span
@@ -172,7 +162,7 @@ function Transcript({ meetingId }: { meetingId: string }) {
       ))}
       {segments.length > limit && (
         <button className="text-button mx-auto mt-4" onClick={() => setLimit((n) => n + 25)}>
-          Voir la suite <ChevronDown size={16} />
+          {t.transcript.more} <ChevronDown size={16} />
         </button>
       )}
     </section>

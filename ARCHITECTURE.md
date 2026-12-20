@@ -387,6 +387,22 @@ Keep operational endpoints as native Fastify HTTP routes: `GET /health/live`, `G
 
 Web screens: demo identity selector; meetings list; meeting detail with extraction progress, review/edit controls and original evidence for owners and participants, owner-only share controls, and activity; My actions; a lightweight authorized text search with structured filters if time permits. Show unresolved/external assignee labels honestly with manual correction options. TanStack Query handles polling active jobs, explicit mutation errors, authorization-aware cache invalidation and identity-scoped query keys. Zustand is reserved for shared client/UI state (e.g. selected demo identity, transient UI preferences, panel/dialog state); do not mirror server records, permissions, fetch status or extraction results into Zustand. Keep form fields in React Hook Form and shareable filters/navigation in the URL where appropriate. Do not persist sensitive records, tokens, private drafts or previous users' data in browser storage; cancel in-flight queries, clear user-scoped caches and reset private UI/form state on identity switch. The server remains the sole authority. Display loading, empty, failure, retry and version-conflict states. Use the selected lightweight UI stack rather than creating a bespoke component library.
 
+### Frontend internationalization
+
+The web app bundles French and English JSON catalogs in `apps/web/src/locales/`.
+At startup, `apps/web/src/i18n.ts` selects the first supported language in
+the browser's ordered preferences, matching regional variants by primary
+language. It uses `navigator.language` if the list is empty and defaults to
+English when neither language matches. Reload to apply a browser preference
+change. The choice is independent of demo identity and meeting language.
+
+Components read typed messages from the selected catalog. The document
+language, title, accessible labels, notifications and errors follow that
+selection. Native `Intl` formatting localizes dates, durations and percentages.
+Meeting times stay in Europe/Paris. Preserve user names, meeting titles,
+transcripts, evidence and extracted or edited content exactly as supplied.
+Translations require no network request, model call or persisted user setting.
+
 ## 10. Observability, configuration and operational safety
 
 - Pino structured logs with correlation/request ID, job ID, event name, bounded error code and duration. Correlate API scheduling and worker execution; do not log full HTTP bodies, headers, transcripts, raw LLM outputs or credentials. Configure Pino redaction of authorization, cookies, passwords, tokens and sensitive fields; scrub provider error bodies and never serialize complete configuration objects.

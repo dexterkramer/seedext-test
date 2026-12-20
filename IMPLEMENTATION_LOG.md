@@ -342,3 +342,19 @@ access for drafts. Assignment alone confers no rights.
 - Hosted CI was not run. Delivery risk remains high through M10 review,
   sharing, Compose web startup and Playwright, then M15–M16 hardening and
   submission. No scope changes.
+
+## M09 follow-up — 2026-12-20 — Frontend internationalization verified
+
+- User requested French and English JSON catalogs, browser defaults and
+  permanent architecture and agent guidance before M10. Used typed imports
+  and native Intl without new dependencies. First supported preference wins,
+  with English fallback on reload. Meeting content and Paris time are preserved.
+- Diff review caught two partial substitutions in the extraction heading
+  and meeting error. Replaced both with complete messages before testing.
+- `pnpm exec vitest run apps/web/src` passed 6 focused tests. `pnpm verify`
+  passed 4 fixture checks, 71 Vitest tests including English UI, 1 asset check,
+  type checks, lint, formatting and 7 builds. A Node check found all 53 messages
+  per language in the production bundle. `pnpm test:integration` passed 51
+  Node tests and 1 French React test using HTTP, PostgreSQL, RabbitMQ and
+  Temporal. No failures or skips. Hosted CI and a new manual browser pass
+  were not run. M10 and final delivery risks remain unchanged.

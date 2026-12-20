@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Route, Routes, useNavigate, useParams } from 'react-router';
 import { ChevronDown, ChevronRight, AudioLines, CalendarDays, FlaskConical } from 'lucide-react';
@@ -21,12 +22,12 @@ function Directory() {
           <span>
             <AudioLines size={23} strokeWidth={2.6} />
           </span>
-          Seedext
+          {t.common.brand}
         </Link>
         <div className="flex items-center gap-5">
           <span className="hidden items-center gap-2 text-xs font-medium text-muted sm:flex">
             <FlaskConical size={15} />
-            Mode démo
+            {t.common.demo}
           </span>
           {viewer && (
             <label className="viewer">
@@ -40,7 +41,7 @@ function Directory() {
               <span className="truncate">{viewer.name}</span>
               <ChevronDown size={16} />
               <select
-                aria-label="Utilisateur de démonstration"
+                aria-label={t.common.viewer}
                 value={viewer.id}
                 onChange={(event) => {
                   switchTo(event.target.value);
@@ -59,12 +60,10 @@ function Directory() {
       </header>
       {users.isError ? (
         <main className="m-auto max-w-lg p-6">
-          <LoadError label="Impossible de charger les utilisateurs." retry={users.refetch} />
+          <LoadError label={t.common.usersError} retry={users.refetch} />
         </main>
       ) : !viewer ? (
-        <main className="p-8">
-          {users.isPending ? <Skeleton /> : 'Aucun utilisateur disponible.'}
-        </main>
+        <main className="p-8">{users.isPending ? <Skeleton /> : t.common.noUsers}</main>
       ) : (
         <Session key={viewer.id} userId={viewer.id}>
           <Routes>
@@ -74,7 +73,7 @@ function Directory() {
               path="*"
               element={
                 <Link className="block p-8" to="/">
-                  Retour aux réunions
+                  {t.meetings.back}
                 </Link>
               }
             />
@@ -92,7 +91,7 @@ function Workspace() {
   if (list.isError)
     return (
       <main className="mx-auto max-w-lg p-6">
-        <LoadError label="Réunions indisponibles." retry={list.refetch} />
+        <LoadError label={t.meetings.listError} retry={list.refetch} />
       </main>
     );
   const active = meetingId ?? list.data?.[0]?.id;
@@ -101,7 +100,7 @@ function Workspace() {
     <div className={'workspace ' + (meetingId ? 'has-selection' : '')}>
       <aside>
         <div className="mb-5 flex items-center gap-3 px-2">
-          <h1 className="text-xl font-semibold tracking-tight">Mes réunions</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t.meetings.heading}</h1>
           {list.data && (
             <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-xs font-semibold">
               {list.data.length}
@@ -111,9 +110,9 @@ function Workspace() {
         {list.isPending ? (
           <Skeleton />
         ) : !list.data.length ? (
-          <p className="p-2 text-sm text-muted">Aucune réunion accessible.</p>
+          <p className="p-2 text-sm text-muted">{t.meetings.empty}</p>
         ) : (
-          <nav aria-label="Mes réunions">
+          <nav aria-label={t.meetings.heading}>
             {list.data.map((row) => (
               <Link
                 key={row.id}
@@ -148,7 +147,7 @@ function Workspace() {
             to="/"
           >
             <CalendarDays size={16} />
-            Mes réunions
+            {t.meetings.heading}
           </Link>
           {list.isPending ? (
             <Skeleton />
@@ -157,10 +156,10 @@ function Workspace() {
           ) : (
             <div className="py-16 text-center">
               <h2 className="text-xl font-semibold">
-                {meetingId ? 'Réunion indisponible' : 'Aucune réunion'}
+                {meetingId ? t.meetings.unavailable : t.meetings.none}
               </h2>
               <Link to="/" className="mt-4 inline-block text-primary">
-                Retour à la liste
+                {t.meetings.backToList}
               </Link>
             </div>
           )}
@@ -174,7 +173,7 @@ export function App() {
   return (
     <Session>
       <Directory />
-      <Toaster position="bottom-right" />
+      <Toaster containerAriaLabel={t.common.notifications} position="bottom-right" />
     </Session>
   );
 }

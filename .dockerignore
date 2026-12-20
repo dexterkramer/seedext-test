@@ -10,6 +10,7 @@
 !apps/*/src/**/*.ts
 !apps/*/src/**/*.tsx
 !apps/web/src/**/*.css
+!apps/web/src/locales/*.json
 !packages/*/package.json
 !packages/*/tsconfig.json
 !packages/*/src/**/*.ts
