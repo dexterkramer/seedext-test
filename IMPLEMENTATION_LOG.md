@@ -392,3 +392,31 @@ access for drafts. Assignment alone confers no rights.
   reflect revocation. Hosted CI was not run. Delivery risk remains high
   for M11–M14 extraction and M15–M16 hardening and submission. No scope
   deferrals or access-policy changes.
+
+## M11 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- Reused the fixture parser, persisted run fields and ExtractionChunk table.
+  Added versioned limits, compact turn/speaker IDs, a pluggable token counter,
+  strict Zod validation, source and speaker resolution, exact deduplication
+  and grouping of conflicting facts. Used the architecture's stable JSON
+  serializer with Node SHA-256. No new workflow engine or provider SDK.
+- PostgreSQL reserves each call under a short run lock. Unknown outcomes
+  keep the reservation. Temporal retries reuse only validated, exact matches.
+  Exhaustion is terminal and bilingual. Only finalization publishes drafts.
+- Type checking caught incorrect date narrowing and a duplicate variable.
+  My first PostgreSQL tests reused one meeting across active runs, failing
+  four cases at setup. Assigned distinct fixtures without changing constraints.
+- `pnpm install --frozen-lockfile`, `pnpm data:inspect` and `pnpm test:extraction`
+  passed (9 unit and 19 integration checks, overlapping the full gates).
+  All 1,435 turns survived. Eleven meetings fit one request. The simulated
+  m-004 interruption took 15 attempts for 14 chunks, reusing six on retry.
+  The five-meeting baseline checks references and assignments only.
+- `pnpm verify` passed (4 fixture checks, 80 Vitest, 1 asset check, types,
+  lint, formatting, 7 builds). Vite retained its bundle-size warning.
+  `pnpm test:integration` passed 61 Node checks and 1 French live React
+  test using HTTP, PostgreSQL, RabbitMQ and Temporal. `pnpm test:e2e`
+  passed 1 Chrome journey on a fresh Compose build. No final failures or skips.
+- UTF-8 bytes are simulator estimates. No live model, cost or semantic
+  quality claims. An individual turn too large to fit fails intact. Hosted
+  CI was not run. Delivery risk remains high through M12–M14 and the final
+  M15–M16 gates. No approved scope changes.

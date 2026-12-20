@@ -61,7 +61,17 @@ The simulator scans every segment for a small set of French phrases and creates 
 
 For a fresh meeting, set `SIMULATOR_MODE=fail-first-generation` in the shell before Compose startup to exercise terminal failure. POST to `/trpc/extraction.retry` with the failed run's `meetingId`, `runId` and `generation`. The same run gets a new generation and workflow ID. Stale or nonfailed retries return 409. Mode `transient` fails the first simulation attempt and lets Temporal retry automatically. The default is `success`.
 
-Run `pnpm test:extraction` for the isolated HTTP → PostgreSQL → RabbitMQ → Temporal → PostgreSQL → HTTP suite included in `pnpm test:integration`.
+### Extraction coverage and limits
+
+Run `pnpm test:extraction` with Docker and no model key. It checks all original turns, the simulator baseline, PostgreSQL reservations and artifacts, and the HTTP → PostgreSQL → RabbitMQ → Temporal → PostgreSQL → HTTP journey. The integration cases also run in `pnpm test:integration`.
+
+The worker keeps the full text of every utterance and uses meeting-local turn and speaker IDs. The simulator counts UTF-8 bytes as a conservative **estimate**. These numbers are neither provider token counts nor a billing benchmark. The version 1 defaults in `packages/db/src/budget.ts` allow 7,168 input units including the prefix and reserve 1,024 output units per call. The run allows 200,000 input units, 16,384 output units, 40 calls and five repeat attempts across chunks. Retrieval and escalation are disabled.
+
+With these limits, 11 meetings fit in one request. The 1,142 turns of `m-004` span 14 chunks, with at most one repeated turn at each boundary. An oversized turn fails without clipping. `apps/worker/test/baseline.json` records expected simulator item types, evidence and internal assignments on five representative meetings. This is a regression baseline, not a human evaluation of extraction quality.
+
+The worker reserves input and output in PostgreSQL before a call and releases the row lock before processing. Unknown outcomes keep the reservation. Reported usage replaces the reservation when available and cached input is included once. The run's `usage` counts simulated calls, repeat attempts, unsettled reservations and validated cache hits. The simulator makes zero external calls.
+
+Retries reuse only valid chunks matching the exact input, speaker mapping, run, tenant, meeting, transcript hash, counter, prompt/schema, model and configuration. Exact duplicates combine evidence. Conflicting assignments or dates stay separate for review. Truncated or invalid output cannot become a completed artifact. Only finalization publishes drafts. Exhaustion stops the run with `BUDGET_EXHAUSTED` and disables retry. An ordinary failure can be retried within the remaining budget.
 
 ## Review and sharing
 

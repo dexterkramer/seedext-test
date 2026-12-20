@@ -9,7 +9,7 @@ export const runStatus = retryInput
   .extend({
     state: z.enum(['PENDING', 'PROCESSING', 'COMPLETED', 'FAILED']),
     progress: z.int().min(0).max(100),
-    errorCode: z.enum(['EXTRACTION_FAILED', 'START_FAILED']).nullable(),
+    errorCode: z.enum(['EXTRACTION_FAILED', 'START_FAILED', 'BUDGET_EXHAUSTED']).nullable(),
   })
   .refine(
     (value) =>

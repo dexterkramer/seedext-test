@@ -1,15 +1,18 @@
 import { Context, ApplicationFailure } from '@temporalio/activity';
-import { initiationId, simulation, type Database, type Execution, type Prisma } from '@seedext/db';
+import { initiationId, type Database, type Execution, type Prisma } from '@seedext/db';
+import { z } from 'zod';
 import { reviewItem } from '@seedext/contracts';
-import { candidates, simulate } from './simulator.js';
+import { BudgetExhausted, candidates, consolidate } from './core.js';
+import { simulator } from './simulator.js';
+import { processChunks, scope, type MeetingExtractor } from './pipeline.js';
+
+const finalResult = z.strictObject({
+  items: candidates,
+  conflicts: z.array(z.array(z.int().nonnegative())),
+});
 
 export type SimulatorMode = 'success' | 'fail-first-generation' | 'transient';
-const scope = (execution: Execution) => ({
-  id: execution.runId,
-  generation: execution.generation,
-  workflowId: initiationId(execution),
-  ...simulation,
-});
+
 type Run = { organizationId: string; meetingId: string; id: string; generation: number };
 
 function audit(tx: Prisma.TransactionClient, run: Run, eventType: string) {
@@ -29,7 +32,7 @@ function audit(tx: Prisma.TransactionClient, run: Run, eventType: string) {
 export function failRun(
   db: Database,
   execution: Execution,
-  errorCode: 'EXTRACTION_FAILED' | 'START_FAILED',
+  errorCode: 'EXTRACTION_FAILED' | 'START_FAILED' | 'BUDGET_EXHAUSTED',
 ) {
   return db.$transaction(async (tx) => {
     const [run] = await tx.extractionRun.updateManyAndReturn({
@@ -44,21 +47,31 @@ export function failRun(
 }
 
 // Never serialize Prisma errors, transcript content or candidates into Temporal history.
-function activity(operation: (execution: Execution) => Promise<void>) {
+function activity(db: Database, operation: (execution: Execution) => Promise<void>) {
   return async (execution: Execution) => {
     if (Context.current().info.workflowExecution?.workflowId !== initiationId(execution))
       throw ApplicationFailure.nonRetryable('INVALID_EXECUTION');
     try {
       await operation(execution);
-    } catch {
+    } catch (error) {
+      if (error instanceof BudgetExhausted) {
+        await failRun(db, execution, 'BUDGET_EXHAUSTED').catch(() => {
+          throw ApplicationFailure.retryable('FAILURE_WRITE_FAILED');
+        });
+        throw ApplicationFailure.nonRetryable('BUDGET_EXHAUSTED');
+      }
       throw ApplicationFailure.retryable('EXTRACTION_ACTIVITY_FAILED');
     }
   };
 }
 
-export function extractionActivities(db: Database, mode: SimulatorMode) {
+export function extractionActivities(
+  db: Database,
+  mode: SimulatorMode,
+  extractor: MeetingExtractor = simulator,
+) {
   return {
-    prepareExtraction: activity(async (execution) => {
+    prepareExtraction: activity(db, async (execution) => {
       await db.$transaction(async (tx) => {
         const [run] = await tx.extractionRun.updateManyAndReturn({
           where: { ...scope(execution), state: 'PENDING' },
@@ -67,52 +80,36 @@ export function extractionActivities(db: Database, mode: SimulatorMode) {
         if (run) await audit(tx, run, 'EXTRACTION_STARTED');
       });
     }),
-    simulateExtraction: activity(async (execution) => {
-      const where = { ...scope(execution), state: 'PROCESSING', progress: 10 } as const;
-      const run = await db.extractionRun.findFirst({
-        where,
-        select: {
-          transcriptHash: true,
-          meeting: {
-            select: {
-              transcriptHash: true,
-              segments: {
-                orderBy: { position: 'asc' },
-                select: { id: true, text: true, userId: true },
-              },
-            },
-          },
-        },
-      });
-      if (!run) return;
-      if (run.transcriptHash !== run.meeting.transcriptHash || !run.meeting.segments.length)
-        throw new Error();
+    simulateExtraction: activity(db, async (execution) => {
       const context = Context.current();
       await context.sleep(1000);
-      if (
-        (mode === 'fail-first-generation' && execution.generation === 1) ||
-        (mode === 'transient' && context.info.attempt === 1)
-      )
-        throw new Error();
-      const result = simulate(run.meeting.segments);
-      await db.extractionRun.updateMany({
-        where,
-        data: { result, progress: 60, usage: { providerCalls: 0 } },
-      });
+      await processChunks(
+        db,
+        execution,
+        {
+          counter: extractor.counter,
+          async extract(request) {
+            if (
+              (mode === 'fail-first-generation' && execution.generation === 1) ||
+              (mode === 'transient' && context.info.attempt === 1)
+            )
+              throw new Error();
+            return extractor.extract(request);
+          },
+        },
+        context.cancellationSignal,
+      );
     }),
-    consolidateResults: activity(async (execution) => {
+    consolidateResults: activity(db, async (execution) => {
       const where = { ...scope(execution), state: 'PROCESSING', progress: 60 } as const;
       const run = await db.extractionRun.findFirst({ where, select: { result: true } });
       if (!run) return;
-      const unique = new Map(
-        candidates.parse(run.result).map((item) => [JSON.stringify(item), item]),
-      );
       await db.extractionRun.updateMany({
         where,
-        data: { result: [...unique.values()], progress: 85 },
+        data: { result: consolidate(candidates.parse(run.result)), progress: 85 },
       });
     }),
-    finalizeExtraction: activity(async (execution) => {
+    finalizeExtraction: activity(db, async (execution) => {
       await db.$transaction(async (tx) => {
         // The conditional transition locks this generation. A rollback undoes every draft and audit write.
         const [run] = await tx.extractionRun.updateManyAndReturn({
@@ -121,7 +118,14 @@ export function extractionActivities(db: Database, mode: SimulatorMode) {
         });
         if (!run) return;
         const { meetingId, organizationId } = run;
-        for (const { kind, title, segmentId, assigneeUserId } of candidates.parse(run.result)) {
+        for (const {
+          kind,
+          title,
+          segmentIds,
+          assigneeUserId,
+          assigneeLabel,
+          dueDate,
+        } of finalResult.parse(run.result).items) {
           const item = await tx.meetingItem.create({
             data: {
               organizationId,
@@ -130,10 +134,14 @@ export function extractionActivities(db: Database, mode: SimulatorMode) {
               kind,
               title,
               assigneeUserId,
+              assigneeLabel,
+              dueDate: dueDate ? new Date(dueDate) : null,
               actionStatus: kind === 'ACTION' ? 'OPEN' : null,
             },
           });
-          await tx.itemSource.create({ data: { meetingId, itemId: item.id, segmentId } });
+          await tx.itemSource.createMany({
+            data: segmentIds.map((segmentId) => ({ meetingId, itemId: item.id, segmentId })),
+          });
           const snapshot = reviewItem.parse({
             id: item.id,
             title,
@@ -141,12 +149,16 @@ export function extractionActivities(db: Database, mode: SimulatorMode) {
             description: null,
             version: 1,
             reviewState: 'DRAFT',
-            sourceSegmentIds: [segmentId],
+            sourceSegmentIds: segmentIds,
             ...(kind === 'ACTION'
               ? {
                   actionStatus: 'OPEN',
-                  dueDate: null,
-                  assignee: assigneeUserId ? { userId: assigneeUserId } : null,
+                  dueDate,
+                  assignee: assigneeUserId
+                    ? { userId: assigneeUserId }
+                    : assigneeLabel
+                      ? { label: assigneeLabel }
+                      : null,
                 }
               : {}),
           });
@@ -157,6 +169,6 @@ export function extractionActivities(db: Database, mode: SimulatorMode) {
         await audit(tx, run, 'EXTRACTION_COMPLETED');
       });
     }),
-    failExtraction: activity((execution) => failRun(db, execution, 'EXTRACTION_FAILED')),
+    failExtraction: activity(db, (execution) => failRun(db, execution, 'EXTRACTION_FAILED')),
   };
 }

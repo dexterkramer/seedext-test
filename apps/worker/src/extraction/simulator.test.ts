@@ -1,5 +1,16 @@
 import { test, expect } from 'vitest';
-import { simulate } from './simulator.js';
+import { plan, resolve, byteEstimate } from './core.js';
+import { simulatorBudget } from '@seedext/db';
+import { simulate as extract } from './simulator.js';
+
+function simulate(rows: { id: string; userId: string | null; text: string }[]) {
+  const [chunk] = plan(
+    rows.map((s, i) => ({ ...s, position: i + 1, speaker: 'Speaker ' + i })),
+    simulatorBudget,
+    byteEstimate,
+  );
+  return resolve(chunk!, extract(chunk!.lines));
+}
 
 test('only explicit first-person commitments use a resolved internal speaker', () => {
   const segments = [
@@ -10,7 +21,7 @@ test('only explicit first-person commitments use a resolved internal speaker', (
   ];
   const items = simulate(segments);
   expect(items).toEqual(simulate(segments));
-  expect(items.map((i) => [i.kind, i.segmentId, i.assigneeUserId])).toEqual([
+  expect(items.map((i) => [i.kind, i.segmentIds[0], i.assigneeUserId])).toEqual([
     ['ACTION', 's1', 'u-102'],
     ['ACTION', 's2', null],
     ['ACTION', 's3', null],

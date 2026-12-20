@@ -88,6 +88,18 @@ test('switch aborts the old transcript and clears private content even on a late
   expect(Object.values(sessionStorage)).toEqual(['u-102']);
 });
 
+test('exhausted extraction budget is terminal and offers no ineffective retry', async () => {
+  mount((path) => {
+    if (path === 'meetings.list') return [summary];
+    if (path === 'meetings.get') return detail;
+    if (path === 'meetings.transcript') return { segments: [] };
+    if (path === 'extraction.status') return { state: 'FAILED', errorCode: 'BUDGET_EXHAUSTED' };
+    throw new Error('Unexpected request');
+  });
+  expect((await screen.findByRole('alert')).textContent).toContain('budget was exhausted');
+  expect(screen.queryByRole('button', { name: /extraction/i })).toBeNull();
+});
+
 test('shows a recoverable error without leaking transport details', async () => {
   let offline = true;
   mount(() => {

@@ -13,3 +13,4 @@ export function database(url: string) {
 export type Database = ReturnType<typeof database>;
 export type { Meeting, Prisma } from './generated/client.js';
 export * from './outbox.js';
+export * from './budget.js';

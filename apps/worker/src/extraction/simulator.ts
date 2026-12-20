@@ -1,13 +1,4 @@
-import { z } from 'zod';
-
-export const candidates = z.array(
-  z.strictObject({
-    kind: z.enum(['ACTION', 'DECISION']),
-    title: z.string().min(1).max(500),
-    segmentId: z.string().min(1),
-    assigneeUserId: z.string().nullable(),
-  }),
-);
+import { byteEstimate, type Compact, type Line } from './core.js';
 
 // Demo patterns deliberately cover a few explicit commitments and resolutions.
 // Only a first-person commitment can resolve to the segment's internal speaker.
@@ -48,21 +39,27 @@ const rules = [
   ['ACTION', /sortir l.export du formulaire/i, 'Préparer l’export du formulaire', false],
 ] as const;
 
-export function simulate(segments: { id: string; text: string; userId: string | null }[]) {
-  return candidates.parse(
-    segments.flatMap((segment) =>
-      rules.flatMap(([kind, pattern, title, assign]) =>
-        pattern.test(segment.text)
-          ? [
-              {
-                kind,
-                title,
-                segmentId: segment.id,
-                assigneeUserId: kind === 'ACTION' && assign !== false ? segment.userId : null,
-              },
-            ]
-          : [],
-      ),
-    ),
-  );
+export function simulate(lines: Line[]): Compact {
+  const result: Compact = { actions: [], decisions: [] };
+  for (const [source, speaker, text] of lines) {
+    for (const [kind, pattern, title, assign] of rules) {
+      if (!pattern.test(text)) continue;
+      if (kind === 'ACTION')
+        result.actions.push({
+          title,
+          assignee: assign === false ? null : speaker,
+          dueDate: null,
+          sources: [source],
+        });
+      else result.decisions.push({ title, sources: [source] });
+    }
+  }
+  return result;
 }
+
+export const simulator = {
+  counter: byteEstimate,
+  async extract({ lines }: { lines: Line[] }) {
+    return { output: simulate(lines), finish: 'stop' as const };
+  },
+};

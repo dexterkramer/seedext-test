@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, Connection, WorkflowFailedError } from '@temporalio/client';
 import { privateMeeting, sharedMeeting, runStatus, revision, reviewItem } from '@seedext/contracts';
-import { initiationId, type ExtractionRequested } from '@seedext/db';
+import { simulatorBudget, initiationId, type ExtractionRequested } from '@seedext/db';
+import type { MeetingExtractor } from '../src/extraction/pipeline.js';
+import { simulator } from '../src/extraction/simulator.js';
 import { testStack } from '../../../tests/stack.js';
 import { http } from '../../../tests/http.js';
 import { openBroker, publish } from '../src/messaging/broker.js';
@@ -59,8 +61,8 @@ test(
     });
     const client = new Client({ connection });
     const start = workflowStarter(client, config.TEMPORAL_TASK_QUEUE);
-    async function launch(mode: SimulatorMode) {
-      const runtime = await createWorker(config, extractionActivities(db, mode));
+    async function launch(mode: SimulatorMode, extractor?: MeetingExtractor) {
+      const runtime = await createWorker(config, extractionActivities(db, mode, extractor));
       const running = runtime.worker.run();
       return async () => {
         runtime.worker.shutdown();
@@ -381,6 +383,97 @@ test(
           const failed = runStatus.parse(await request('extraction.status', owner, key));
           assert.deepEqual(failed, { ...pending, state: 'FAILED', errorCode: 'START_FAILED' });
           assert.equal(await db.meetingItem.count({ where: key }), 0);
+        },
+      );
+      await broker.close();
+      broker = await connect();
+      await listen();
+      await stop();
+      stop = undefined;
+      const calls: number[] = [];
+      let truncate = false;
+      stop = await launch('success', {
+        counter: simulator.counter,
+        async extract(input) {
+          calls.push(input.index);
+          if (truncate) return { finish: 'length', output: { actions: [], decisions: [] } };
+          if (input.index === 6 && calls.length === 7) throw new Error('injected interruption');
+          return simulator.extract(input);
+        },
+      });
+      await t.test(
+        'a real Temporal retry reuses six validated chunks after a middle failure on m-004',
+        async () => {
+          const key = { meetingId: 'm-004' };
+          const failed = runStatus.parse(await request('extraction.status', owner, key));
+          const retry = runStatus.parse(
+            await request('extraction.retry', owner, {
+              ...key,
+              runId: failed.runId,
+              generation: failed.generation,
+            }),
+          );
+          assert.equal(await send(), true);
+          const runId = retry.runId;
+          await until(
+            async () =>
+              (await db.extractionChunk.count({ where: { runId } })) === 6 && calls.length === 7,
+          );
+          assert.equal(await db.meetingItem.count({ where: { runId } }), 0);
+          await until(
+            async () =>
+              runStatus.parse(await request('extraction.status', owner, key)).state === 'COMPLETED',
+          );
+          await client.workflow.getHandle(initiationId(retry)).result();
+          const run = await db.extractionRun.findUniqueOrThrow({ where: { id: runId } });
+          assert.deepEqual(calls, [0, 1, 2, 3, 4, 5, 6, 6, 7, 8, 9, 10, 11, 12, 13]);
+          assert.equal(await db.extractionChunk.count({ where: { runId } }), 14);
+          assert.partialDeepStrictEqual(run.usage, {
+            calls: 15,
+            retries: 1,
+            cacheHits: 6,
+            unsettled: 1,
+            estimated: true,
+          });
+          const detail = privateMeeting.parse(await request('meetings.get', owner, key));
+          assert.deepEqual(
+            detail.results.map((i) => i.sourceSegmentIds),
+            [['s1141']],
+          );
+        },
+      );
+      await t.test(
+        'truncation never becomes a cache hit and exhausted budgets stop automatic and explicit retries',
+        async () => {
+          truncate = true;
+          const key = { meetingId: 'm-006' };
+          const pending = runStatus.parse(await request('extraction.request', 'u-101', key));
+          const runId = pending.runId;
+          await db.extractionRun.update({
+            where: { id: runId },
+            data: { budget: { ...simulatorBudget, maxLlmCalls: 1 } },
+          });
+          const before = calls.length;
+          assert.equal(await send(), true);
+          await until(
+            async () =>
+              runStatus.parse(await request('extraction.status', 'u-101', key)).state === 'FAILED',
+          );
+          await assert.rejects(
+            client.workflow.getHandle(initiationId(pending)).result(),
+            WorkflowFailedError,
+          );
+          const failed = runStatus.parse(await request('extraction.status', 'u-101', key));
+          assert.equal(failed.errorCode, 'BUDGET_EXHAUSTED');
+          assert.equal(calls.length - before, 1);
+          assert.equal(await db.extractionChunk.count({ where: { runId } }), 0);
+          assert.equal(await db.meetingItem.count({ where: { runId } }), 0);
+          await request(
+            'extraction.retry',
+            'u-101',
+            { ...key, runId, generation: pending.generation },
+            'CONFLICT',
+          );
         },
       );
     } finally {

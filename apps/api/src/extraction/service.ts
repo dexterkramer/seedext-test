@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { enqueueExtraction, initiationId, simulation, type Database } from '@seedext/db';
+import {
+  enqueueExtraction,
+  initiationId,
+  simulation,
+  simulatorBudget,
+  type Database,
+} from '@seedext/db';
 import { runStatus, type Viewer, type RetryInput } from '@seedext/contracts';
 import { requireMeeting, DomainError } from '../authorization/access.js';
 import { meetingWhere } from '../authorization/meeting.js';
@@ -66,7 +72,12 @@ export function requestExtraction(
     });
     if (!retry && previous) return status(previous);
     if (retry && (!previous || previous.id !== retry.runId)) throw new DomainError('NOT_FOUND');
-    if (retry && (previous?.state !== 'FAILED' || previous.generation !== retry.generation))
+    if (
+      retry &&
+      (previous?.state !== 'FAILED' ||
+        previous.generation !== retry.generation ||
+        previous.errorCode === 'BUDGET_EXHAUSTED')
+    )
       throw new DomainError('CONFLICT');
     const runId = previous?.id ?? randomUUID();
     const generation = (previous?.generation ?? 0) + 1;
@@ -100,7 +111,7 @@ export function requestExtraction(
             id: runId,
             workflowId,
             requesterId,
-            budget: { maxProviderCalls: 0 },
+            budget: simulatorBudget,
           },
           select,
         });

@@ -63,6 +63,12 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
 
   if (status.isPending) return <Skeleton />;
   if (status.isError) return <LoadError retry={status.refetch} label={t.extraction.statusError} />;
+  if (run?.errorCode === 'BUDGET_EXHAUSTED')
+    return (
+      <p role="alert" className="mb-6 rounded-xl bg-orange-50 p-5 text-orange-900">
+        {t.extraction.budget}
+      </p>
+    );
   if (run?.state === 'COMPLETED')
     return (
       <p role="status" className="mb-6 flex items-center gap-2 text-sm font-medium text-primary">

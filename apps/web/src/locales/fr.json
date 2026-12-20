@@ -48,6 +48,7 @@
     "more": "Voir la suite"
   },
   "extraction": {
+    "budget": "Extraction interrompue car le budget est épuisé. Aucun résultat partiel n’a été publié.",
     "statusError": "État de l’extraction indisponible.",
     "completed": "Extraction terminée",
     "noResults": "Extraction terminée · Aucun élément détecté",

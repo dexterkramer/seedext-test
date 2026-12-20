@@ -48,6 +48,7 @@
     "more": "Show more"
   },
   "extraction": {
+    "budget": "Extraction stopped because the run budget was exhausted. No partial results were published.",
     "statusError": "Extraction status unavailable.",
     "completed": "Extraction complete",
     "noResults": "Extraction complete · No items found",
