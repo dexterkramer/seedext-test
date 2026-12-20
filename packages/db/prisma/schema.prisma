@@ -186,8 +186,24 @@ model ExtractionRun {
   finishedAt     DateTime?
   chunks         ExtractionChunk[]
   items          MeetingItem[]
+  outbox         OutboxMessage[]
 
   @@unique([meetingId, id])
+}
+
+model OutboxMessage {
+  id            String        @id @default(uuid())
+  runId         String
+  run           ExtractionRun @relation(fields: [runId], references: [id])
+  generation    Int
+  correlationId String        @db.Uuid
+  eventType     String        @default("extraction.requested")
+  attempts      Int           @default(0)
+  createdAt     DateTime      @default(now())
+  publishedAt   DateTime?
+
+  @@unique([runId, generation, eventType])
+  @@index([publishedAt, createdAt])
 }
 
 model ExtractionChunk {

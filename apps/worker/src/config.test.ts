@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { workerConfig } from './config.js';
 
-const llm = { EXTRACTOR_MODE: 'llm', LLM_MODEL: 'test-model' };
+const services = { DATABASE_URL: 'postgresql://localhost/test', RABBITMQ_URL: 'amqp://localhost' };
+const llm = { ...services, EXTRACTOR_MODE: 'llm', LLM_MODEL: 'test-model' };
 test('simulator defaults do not resolve or retain credentials', () => {
-  expect(workerConfig({ LLM_API_KEY_FILE: 'missing' })).toEqual({
+  expect(workerConfig({ ...services, LLM_API_KEY_FILE: 'missing' })).toEqual({
+    ...services,
     EXTRACTOR_MODE: 'simulated',
     LOG_LEVEL: 'info',
   });
@@ -32,7 +34,11 @@ test.each([
   { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: '' },
   { ...llm, LLM_API_KEY_FILE: 'missing-canary' },
   { ...llm, LLM_API_KEY: 'canary', LLM_API_KEY_FILE: 'canary' },
-  { EXTRACTOR_MODE: 'canary' },
+  { ...services, EXTRACTOR_MODE: 'canary' },
+  { DATABASE_URL: services.DATABASE_URL },
+  { RABBITMQ_URL: services.RABBITMQ_URL },
+  { ...services, RABBITMQ_URL: 'http://canary' },
+  { ...services, RABBITMQ_URL_FILE: 'canary' },
 ])('rejects invalid worker settings safely %#', (env) => {
   const parse = () => workerConfig(env);
   expect(parse).toThrow(/Invalid settings|Cannot read|Conflicting/);

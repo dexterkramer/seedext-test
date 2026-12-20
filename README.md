@@ -1,6 +1,6 @@
 # Seedext
 
-M05 runs PostgreSQL 17 and a meeting API with collaborative review, sharing and audit history. The web and worker scaffolds remain standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
+M06 runs PostgreSQL 17, the meeting API with collaborative review, sharing and audit history, RabbitMQ 4 and an outbox dispatcher. The web scaffold remains standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
 
 ## Start the local demo
 
@@ -10,9 +10,9 @@ With Docker and Compose v2 or newer, run from the repository root.
 docker compose up --build
 ```
 
-Compose starts PostgreSQL on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed database credentials are for this local synthetic demo only.
+Compose starts PostgreSQL and RabbitMQ on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed service credentials are for this local synthetic demo only.
 
-Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volume. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
+Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volumes. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
 
 Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial shares. The report counts input grants separately from newly created meetings. It rejects the cross-organization declaration from `m-010` to `u-103` and keeps `u-201`. Segment IDs are one-based within a meeting (`s1`, `s2`, …). Only unique participant names resolve. Anonymous labels stay unassigned.
 
@@ -68,6 +68,14 @@ pnpm test:integration
 
 For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL.
 
+## Verify messaging
+
+Run `docker compose exec worker node apps/worker/dist/index.js --check` to check the outbox table and broker topology. The API only needs PostgreSQL. Run `pnpm test:messaging` for the isolated PostgreSQL and RabbitMQ tests included in `pnpm test:integration`.
+
+One dispatcher publishes pending rows as persistent `extraction.requested` events containing only run ID, generation and correlation ID. It marks publication after a routed broker confirmation and reconnects on failure. A crash before the update can cause duplicate delivery. The receiver uses a stable run/generation key and requires an idempotent starter.
+
+The starter is a test stub only. Compose leaves events queued until workflow initiation is integrated. The test consumer ACKs after acceptance and dead-letters invalid messages or failures after three attempts per delivery. Treat the contents of `seedext.extraction.start.dead` as untrusted. Replay is manual.
+
 ## Run outside Compose
 
 For a separate local PostgreSQL database set `DATABASE_URL` or `DATABASE_URL_FILE` in the shell, then run `pnpm db:migrate` and `pnpm data:import`. The API requires the same database setting. The Compose database has no published host port.
@@ -78,9 +86,9 @@ Set `APP_MODE=demo` explicitly before starting the API, even for a production bu
 | ----------------- | ------------------------------------------------------------ |
 | `pnpm dev:web`    | Vite serves a minimal React page at the local URL it prints. |
 | `pnpm dev:api`    | Fastify listens on `127.0.0.1:3000` by default.              |
-| `pnpm dev:worker` | Prints `worker scaffold ready` and exits.                    |
+| `pnpm dev:worker` | Starts the outbox dispatcher.                                |
 
-Use separate terminals for the web and API processes. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
+The worker needs the migrated database setting and a separate RabbitMQ instance via `RABBITMQ_URL` or `RABBITMQ_URL_FILE`. Compose keeps the broker port internal. Use separate terminals for each process. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
 
 Try these public diagnostics in a browser.
 

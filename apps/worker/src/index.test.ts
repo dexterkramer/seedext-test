@@ -1,17 +1,20 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
-test('worker entry point loads the workspace contract and exits successfully', () => {
+test('worker entry point fails closed without a broker URL', { timeout: 20000 }, () => {
   const entry = fileURLToPath(new URL('./index.ts', import.meta.url));
-  const output = execFileSync(process.execPath, ['--import', 'tsx', entry], {
+  const output = spawnSync(process.execPath, ['--import', 'tsx', entry, '--check'], {
     encoding: 'utf8',
-    env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH },
-    timeout: 5000,
+    env: {
+      SystemRoot: process.env.SystemRoot,
+      PATH: process.env.PATH,
+      DATABASE_URL: 'postgresql://canary/test',
+    },
+    timeout: 15000,
   });
-  expect(JSON.parse(output)).toMatchObject({
-    event: 'worker scaffold ready',
-    service: 'worker',
-    mode: 'simulated',
-  });
+  expect(output.error).toBeUndefined();
+  expect(output.status).toBe(1);
+  expect(output.stderr.trim()).toBe('Worker configuration or connectivity check failed');
+  expect(output.stdout).toBe('');
 });

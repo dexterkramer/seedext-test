@@ -102,9 +102,15 @@ importers:
       '@seedext/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@seedext/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@seedext/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      amqplib:
+        specifier: ^2.4.4
+        version: 2.4.4
       zod:
         specifier: ^4.0.0
         version: 4.6.7
@@ -942,6 +948,10 @@ packages:
 
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
+
+  amqplib@2.4.4:
+    resolution: {integrity: sha512-IY11nvnVG1rGFqWt6Wb6HST5DjEF0lkstjqonhyfVFn4ASsQwcAqPUdgP0lpCxHRYU8w+BaVz8ZCqkxrhrnI4Q==}
+    engines: {node: '>=18'}
 
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
@@ -2694,6 +2704,8 @@ snapshots:
       fast-uri: 3.1.9
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
+
+  amqplib@2.4.4: {}
 
   assertion-error@2.0.1: {}
 

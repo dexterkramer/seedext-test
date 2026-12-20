@@ -1,5 +1,35 @@
 # Local synthetic demo only. No shared or production credentials.
 services:
+  rabbitmq:
+    image: rabbitmq:4-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: seedext
+      RABBITMQ_DEFAULT_PASS: local-demo
+    volumes:
+      - rabbitdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      interval: 5s
+      timeout: 8s
+      retries: 20
+  worker:
+    build:
+      context: .
+      target: worker
+    environment:
+      DATABASE_URL: postgresql://seedext:local-demo@postgres:5432/seedext
+      RABBITMQ_URL: amqp://seedext:local-demo@rabbitmq:5672
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', 'apps/worker/dist/index.js', '--check']
+      interval: 15s
+      timeout: 10s
+      retries: 5
   postgres:
     image: postgres:17-bookworm
     environment:
@@ -49,3 +79,4 @@ services:
         condition: service_completed_successfully
 volumes:
   pgdata:
+  rabbitdata:

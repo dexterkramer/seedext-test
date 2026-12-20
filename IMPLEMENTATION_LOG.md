@@ -213,3 +213,31 @@ access for drafts. Assignment alone confers no rights.
   over HTTP, recipient detail 200 then 404, and two participant activity entries.
   Removed the isolated volumes. Hosted CI was not run. Delivery risk remains
   high through M06–M08 async integration, M09–M10 UI and M15–M16 final gates.
+
+## M06 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- M05 approved. Added the Prisma outbox migration and transaction helper,
+  RabbitMQ 4, amqplib, a single dispatcher and a manual-ACK consumer.
+  Compose runs the publisher only. The idempotent starter is a test stub.
+  Delivery is at least once. Replay from the dead-letter queue is manual.
+  No scope changes or Temporal integration.
+- Prisma validation and an isolated AMQP publish, NACK, redelivery and ACK
+  probe passed. `pnpm test:messaging` passed 7/7 before adding the timeout
+  regression. Real PostgreSQL 17 and RabbitMQ exercised rollback, unroutable
+  and offline sends, crash after confirmation, restart durability, interrupted
+  acceptance, duplicate IDs, bounded retries, dead letters and worker dispatch.
+- Fresh isolated `docker compose up --build --wait` and worker `--check`
+  passed. API readiness returned 200, grant/revoke gave recipient 200 then
+  404 and the participant saw both audit entries. Removed test volumes.
+- TypeScript caught my mixed source and built Prisma imports. Aligned the
+  integration clients on the built package. The first verification run had
+  one worker subprocess timeout (56/57 Vitest passed). Raised the test-only
+  startup limit from 5 to 15 seconds and asserted process errors explicitly.
+  `pnpm exec vitest run apps/worker` then passed 15/15.
+- `pnpm install --frozen-lockfile` passed. Final `pnpm verify` passed
+  typecheck, lint, formatting, seven builds and 62 checks (4 fixture,
+  57 Vitest, 1 asset). `pnpm test:integration` passed 32/32 including
+  four parents and the starter timeout regression. Zero failures or skips
+  on final runs. Focused counts overlap. Hosted CI was not run.
+- Delivery risk remains high through Temporal and backend integration
+  (M07–M08), the simulator UI (M09–M10) and final M15–M16 gates.

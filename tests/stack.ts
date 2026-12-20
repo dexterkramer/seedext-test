@@ -4,15 +4,27 @@ import { randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { apiConfig } from '../apps/api/src/config.js';
 import { createServer } from '../apps/api/src/server.js';
-import { database } from '../packages/db/src/index.js';
+import { database } from '../packages/db/dist/index.js';
 
-export async function testStack(t: TestContext) {
+export async function testStack(t: TestContext, profile?: 'messaging') {
   const project = 'seedext-test-' + randomUUID();
   function compose(...args: string[]) {
-    return execFileSync('docker', ['compose', '-p', project, '-f', 'compose.test.yaml', ...args], {
-      encoding: 'utf8',
-      timeout: 120000,
-    }).trim();
+    return execFileSync(
+      'docker',
+      [
+        'compose',
+        '-p',
+        project,
+        '-f',
+        'compose.test.yaml',
+        ...(profile ? ['--profile', profile] : []),
+        ...args,
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 120000,
+      },
+    ).trim();
   }
   t.after(() => {
     compose('down', '--volumes');
@@ -37,5 +49,5 @@ export async function testStack(t: TestContext) {
       timeout: 100000,
     }).trim();
   }
-  return { compose, db, base, cli };
+  return { compose, db, base, cli, url };
 }

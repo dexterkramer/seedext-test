@@ -1,15 +1,51 @@
 import { applicationName } from '@seedext/contracts';
 import { createLogger } from '@seedext/observability';
 import { workerConfig } from './config.js';
+import { database } from '@seedext/db';
+import { openBroker, publish } from './messaging/broker.js';
+import { dispatchNext } from './messaging/dispatch.js';
+import { setTimeout as delay } from 'node:timers/promises';
 
-try {
+async function main() {
   const config = workerConfig(process.env);
-  createLogger(config.LOG_LEVEL).info({
-    event: 'worker scaffold ready',
+  const logger = createLogger(config.LOG_LEVEL).child({
     service: applicationName.enum.worker,
     mode: config.EXTRACTOR_MODE,
   });
+  const db = database(config.DATABASE_URL);
+  const check = process.argv.includes('--check');
+  const stop = new AbortController();
+  process.once('SIGINT', () => stop.abort());
+  process.once('SIGTERM', () => stop.abort());
+  try {
+    while (!stop.signal.aborted) {
+      try {
+        const broker = await openBroker(config.RABBITMQ_URL);
+        try {
+          await db.outboxMessage.findFirst({ select: { id: true } });
+          logger.info({ event: 'worker.ready' });
+          if (check) return;
+          while (!stop.signal.aborted && !broker.closed.aborted) {
+            const sent = await dispatchNext(db, (event) => publish(broker, event));
+            if (!sent) await delay(1000);
+          }
+        } finally {
+          await broker.close();
+        }
+      } catch {
+        if (check) throw new Error('Connectivity check failed');
+        logger.warn({ event: 'dispatcher.unavailable' });
+      }
+      if (!stop.signal.aborted) await delay(2000);
+    }
+  } finally {
+    await db.$disconnect();
+  }
+}
+
+try {
+  await main();
 } catch {
-  console.error('Invalid worker configuration');
+  console.error('Worker configuration or connectivity check failed');
   process.exitCode = 1;
 }

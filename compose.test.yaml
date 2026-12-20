@@ -1,4 +1,14 @@
 services:
+  rabbitmq:
+    profiles: ['messaging']
+    extends:
+      file: compose.yaml
+      service: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: seedext_test
+      RABBITMQ_DEFAULT_PASS: isolated-test
+    ports:
+      - '127.0.0.1::5672'
   postgres:
     extends:
       file: compose.yaml
@@ -11,3 +21,4 @@ services:
       - '127.0.0.1::5432'
 volumes:
   pgdata:
+  rabbitdata:

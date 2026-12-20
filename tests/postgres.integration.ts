@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadFixtures } from '../packages/db/src/fixtures.js';
-import { importFixtures } from '../packages/db/src/import.js';
+import { importFixtures } from '../packages/db/dist/import.js';
 import { testStack } from './stack.js';
 
 test('isolated PostgreSQL migration, ingestion and readiness', async (t) => {

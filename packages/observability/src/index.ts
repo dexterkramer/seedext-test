@@ -12,6 +12,7 @@ const sensitive = [
   'apiKey',
   'LLM_API_KEY',
   'DATABASE_URL',
+  'RABBITMQ_URL',
   'headers',
   'body',
   'transcript',
