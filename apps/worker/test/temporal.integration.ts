@@ -12,7 +12,7 @@ import {
 import { isolatedCompose } from '../../../tests/stack.js';
 import { probe } from '../src/temporal/activities.js';
 import { checkTemporal } from '../src/temporal/check.js';
-import { createProbeWorker, installRuntime } from '../src/temporal/runtime.js';
+import { createWorker, installRuntime } from '../src/temporal/runtime.js';
 import type { probeWorkflow } from '../src/temporal/workflows.js';
 
 test('isolated Temporal runtime', { timeout: 180000 }, async (t) => {
@@ -48,7 +48,7 @@ test('isolated Temporal runtime', { timeout: 180000 }, async (t) => {
       workflowExecutionTimeout: '75s',
     });
   async function launch(activity = probe) {
-    const { worker, connection } = await createProbeWorker(config, activity);
+    const { worker, connection } = await createWorker(config, { probe: activity });
     const running = worker.run();
     return async () => {
       if (worker.getState() === 'RUNNING') worker.shutdown();

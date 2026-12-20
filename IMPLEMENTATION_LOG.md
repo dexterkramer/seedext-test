@@ -268,3 +268,45 @@ access for drafts. Assignment alone confers no rights.
   Real HTTP, PostgreSQL, RabbitMQ and Temporal ran with zero failures or
   skips. Hosted CI was not run. No scope deviations. Delivery risk remains
   high through M08 backend integration, M09–M10 UI and M15–M16 final gates.
+
+## M08 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- M07 approved. Added owner/participant tRPC request, status and explicit
+  retry. A meeting row lock serializes fingerprint reuse and generation
+  changes. Run, request audit and outbox commit together. The consumer ACKs
+  after Temporal accepts the deterministic ID or confirms matching identity.
+  Activities prepare, simulate, consolidate and atomically finalize drafts,
+  evidence, initial revisions, completion audit and progress. No new services,
+  dependencies, provider calls or scope changes.
+- The first smoke failed at 85%. I omitted the required null due date on
+  action snapshots. Initial extraction tests passed 4/8 including the parent
+  in the totals. Continued polling hit HTTP 429. Fixed the snapshot, slowed
+  test polling and kept the rate limit. `pnpm test:extraction` passed 8/8
+  before adding completion rollback and exhausted starter checks. A read-only
+  simulator pass over the 12 fixtures found 14 suggestions across 11 meetings
+  and none for m-008. These counts describe the limited phrase rules only.
+- Fixed TypeScript's optional workflow context check, a lint error for a
+  missing error cause and two Prettier findings. After a session interruption
+  I ran two Prisma generation steps concurrently and one failed with EEXIST.
+  Reran the gates sequentially. `pnpm install --frozen-lockfile` and
+  `pnpm verify` passed including typecheck, lint, formatting, seven builds
+  and 72 checks (4 fixture, 67 Vitest, 1 asset). Zero skips or failures.
+- All ten extraction checks including the parent passed in a subsequent
+  integration run that was interrupted before the full suite finished.
+  During the repeat, C: filled while Docker extracted a demo image layer.
+  Docker Desktop stopped, interrupting integration and test teardown.
+  Stopped the stalled test processes. After space was freed, restarted
+  Docker and removed the interrupted test project and M08 smoke images.
+- Repeated frozen install and verification passed. `pnpm test:integration`
+  passed 50/50 including six parents, zero failures or skips. Real HTTP,
+  PostgreSQL, RabbitMQ and Temporal exercised ACK ordering, redelivery,
+  retries, rollback, duplicate safety and correction preservation. Two
+  concurrent HTTP requests returned the same run in 50 ms with RabbitMQ
+  stopped in this run. Focused counts overlap. Hosted CI was not run.
+- Fresh `docker compose up --build --wait` and worker `--check` passed.
+  The API persisted PENDING while RabbitMQ was stopped. After restart the
+  same run completed and a fresh meeting read returned two drafts. Worker
+  exit 0. Removed the isolated stack, its local images and volumes.
+- Prolonged database downtime during failure reporting may require manual
+  reconciliation. Delivery risk remains high for the M09–M10 simulator UI
+  and M15–M16 hardening and submission gates. No scope changes approved.

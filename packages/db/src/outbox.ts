@@ -8,6 +8,14 @@ export const extractionRequested = z.strictObject({
   correlationId: z.guid().lowercase(),
 });
 export type ExtractionRequested = z.infer<typeof extractionRequested>;
+export type Execution = Pick<ExtractionRequested, 'runId' | 'generation'>;
+export const initiationId = ({ runId, generation }: Execution) =>
+  'extraction:' + runId + ':' + generation;
+export const simulation = {
+  model: 'simulator',
+  promptVersion: 'rules-1',
+  configVersion: '1',
+} as const;
 
 // Call inside the same transaction that writes the run and request audit.
 export function enqueueExtraction(tx: Prisma.TransactionClient, event: ExtractionRequested) {

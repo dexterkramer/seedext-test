@@ -4,6 +4,7 @@ import { workerConfig } from './config.js';
 import { database } from '@seedext/db';
 import { openBroker, publish } from './messaging/broker.js';
 import { dispatchNext } from './messaging/dispatch.js';
+import { consume, type Starter } from './messaging/consume.js';
 import { setTimeout as delay } from 'node:timers/promises';
 
 async function main() {
@@ -17,12 +18,16 @@ async function main() {
   const stop = new AbortController();
   process.once('SIGINT', () => stop.abort());
   process.once('SIGTERM', () => stop.abort());
-  async function dispatch() {
+  async function dispatch(start?: Starter) {
     while (!stop.signal.aborted) {
       try {
         const broker = await openBroker(config.RABBITMQ_URL);
         try {
           await db.outboxMessage.findFirst({ select: { id: true } });
+          if (start) {
+            const { failRun } = await import('./extraction/activities.js');
+            await consume(broker, db, start, (event) => failRun(db, event, 'START_FAILED'));
+          }
           logger.info({ event: 'worker.ready' });
           if (check) return;
           while (!stop.signal.aborted && !broker.closed.aborted) {
@@ -42,10 +47,21 @@ async function main() {
   try {
     const { checkTemporal } = await import('./temporal/check.js');
     await checkTemporal(config);
+    if (config.EXTRACTOR_MODE !== 'simulated') throw new Error('Unsupported extractor');
     if (check) return await dispatch();
-    const { createProbeWorker, installRuntime } = await import('./temporal/runtime.js');
+    const { createWorker, installRuntime } = await import('./temporal/runtime.js');
+    const { extractionActivities } = await import('./extraction/activities.js');
+    const { workflowStarter } = await import('./temporal/starter.js');
+    const { Client } = await import('@temporalio/client');
     installRuntime((severity) => logger.warn({ event: 'temporal.diagnostic', severity }));
-    const { worker, connection } = await createProbeWorker(config);
+    const { worker, connection } = await createWorker(
+      config,
+      extractionActivities(db, config.SIMULATOR_MODE),
+    );
+    const start = workflowStarter(
+      new Client({ connection, namespace: config.TEMPORAL_NAMESPACE }),
+      config.TEMPORAL_TASK_QUEUE,
+    );
     const running = worker.run().finally(() => stop.abort());
     const shutdown = () => {
       if (worker.getState() === 'RUNNING') worker.shutdown();
@@ -53,7 +69,7 @@ async function main() {
     stop.signal.addEventListener('abort', shutdown, { once: true });
     if (stop.signal.aborted) shutdown();
     try {
-      await Promise.all([running, dispatch()]);
+      await Promise.all([running, dispatch(start)]);
     } finally {
       stop.abort();
       await connection.close();

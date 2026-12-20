@@ -64,8 +64,11 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
   });
 
   const meeting = await db.meeting.findUniqueOrThrow({ where: { id: 'm-001' } });
+  const runId = randomUUID();
+  const event = { runId, generation: 1, correlationId: randomUUID() };
   const run = {
-    id: randomUUID(),
+    id: runId,
+    workflowId: initiationId(event),
     organizationId: meeting.organizationId,
     meetingId: meeting.id,
     requesterId: meeting.ownerId,
@@ -75,7 +78,6 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
     configVersion: '1',
     budget: {},
   };
-  const event = { runId: run.id, generation: 1, correlationId: randomUUID() };
   const row = () => db.outboxMessage.findFirstOrThrow({ where: event });
   const queue = 'test.' + randomUUID();
   const connect = () => openBroker(amqp, queue);
@@ -301,16 +303,22 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
     async () => {
       const next = { ...event, generation: 2, correlationId: randomUUID() };
       await db.$transaction(async (tx) => {
-        await tx.extractionRun.update({ where: { id: run.id }, data: { generation: 2 } });
+        await tx.extractionRun.update({
+          where: { id: run.id },
+          data: { generation: 2, workflowId: initiationId(next) },
+        });
         await enqueueExtraction(tx, next);
       });
       const broker = await openBroker(amqp);
+      // Observe the default exchange independently of the live consumer.
+      const copy = await broker.channel.assertQueue('', { exclusive: true });
+      await broker.channel.bindQueue(copy.queue, broker.exchange, eventType);
       const child = spawn(process.execPath, worker, { env: env(), stdio: 'ignore' });
       try {
         await eventually(
           async () => !!(await db.outboxMessage.findFirstOrThrow({ where: next })).publishedAt,
         );
-        const message = await broker.channel.get(broker.queue, { noAck: false });
+        const message = await broker.channel.get(copy.queue, { noAck: false });
         assert.ok(message);
         assert.deepEqual(JSON.parse(message.content.toString()), next);
         broker.channel.ack(message);

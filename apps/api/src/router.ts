@@ -4,6 +4,9 @@ import {
   demoUser,
   viewerSchema,
   meetingInput,
+  runStatus,
+  retryInput,
+  statusInput,
   meetingDetail,
   meetingSummary,
   transcriptSchema,
@@ -20,6 +23,7 @@ import {
 import { listDemoUsers } from './auth/demo.js';
 import { DomainError } from './authorization/access.js';
 import { activity } from './audit/events.js';
+import { requestExtraction, extractionStatus } from './extraction/service.js';
 import { updateItem, myActions, revisions } from './items/service.js';
 import { listShares, changeShare } from './shares/service.js';
 import { getMeeting, getTranscript, listMeetings } from './meetings/read.js';
@@ -53,6 +57,22 @@ const shareMutation = (operation: 'grant' | 'revoke') =>
     );
 
 export const router = t.router({
+  extraction: t.router({
+    request: protectedProcedure
+      .input(meetingInput)
+      .output(runStatus)
+      .mutation(({ ctx, input }) => requestExtraction(ctx.db, ctx.viewer, input.meetingId)),
+    retry: protectedProcedure
+      .input(retryInput)
+      .output(runStatus)
+      .mutation(({ ctx, input }) => requestExtraction(ctx.db, ctx.viewer, input.meetingId, input)),
+    status: protectedProcedure
+      .input(statusInput)
+      .output(runStatus.nullable())
+      .query(({ ctx, input }) =>
+        extractionStatus(ctx.db, ctx.viewer, input.meetingId, input.runId),
+      ),
+  }),
   items: t.router({
     update: protectedProcedure
       .input(updateInput)

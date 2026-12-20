@@ -19,7 +19,13 @@ export function http(base: string) {
       | 'INTERNAL_SERVER_ERROR',
   ): Promise<unknown> {
     const url = new URL('/trpc/' + path, base);
-    const mutation = ['items.update', 'shares.grant', 'shares.revoke'].includes(path);
+    const mutation = [
+      'items.update',
+      'shares.grant',
+      'shares.revoke',
+      'extraction.request',
+      'extraction.retry',
+    ].includes(path);
     if (!mutation && input !== undefined) url.searchParams.set('input', JSON.stringify(input));
     const headers = new Headers(forbiddenHeaders);
     if (user) headers.set('x-demo-user-id', user);

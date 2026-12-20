@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { DefaultLogger, NativeConnection, Runtime, Worker } from '@temporalio/worker';
 import { probe } from './activities.js';
+import type { extractionActivities } from '../extraction/activities.js';
 import type { TemporalConfig } from './check.js';
 
 // Native diagnostics can contain task tokens. Only forward severity.
@@ -12,7 +13,10 @@ export function installRuntime(report: (level: string) => void) {
   });
 }
 
-export async function createProbeWorker(config: TemporalConfig, activity = probe) {
+export async function createWorker(
+  config: TemporalConfig,
+  activities: { probe: typeof probe } | ReturnType<typeof extractionActivities> = { probe },
+) {
   const connection = await NativeConnection.connect({ address: config.TEMPORAL_ADDRESS });
   try {
     const worker = await Worker.create({
@@ -25,7 +29,7 @@ export async function createProbeWorker(config: TemporalConfig, activity = probe
           import.meta.url,
         ),
       ),
-      activities: { probe: activity },
+      activities: { probe, ...activities },
       maxConcurrentActivityTaskExecutions: 2,
       maxConcurrentWorkflowTaskExecutions: 4,
       shutdownGraceTime: '4s',

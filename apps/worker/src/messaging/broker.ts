@@ -1,5 +1,10 @@
 import { connect, type Message } from 'amqplib';
-import { eventType, extractionRequested, type ExtractionRequested } from '@seedext/db';
+import {
+  eventType,
+  extractionRequested,
+  initiationId,
+  type ExtractionRequested,
+} from '@seedext/db';
 
 export async function openBroker(url: string, queue = 'seedext.extraction.start') {
   const address = new URL(url);
@@ -38,8 +43,7 @@ export async function openBroker(url: string, queue = 'seedext.extraction.start'
 }
 export type Broker = Awaited<ReturnType<typeof openBroker>>;
 
-export const initiationId = ({ runId, generation }: ExtractionRequested) =>
-  'extraction:' + runId + ':' + generation;
+export { initiationId };
 
 export async function publish({ channel, exchange }: Broker, input: ExtractionRequested) {
   const event = extractionRequested.parse(input);

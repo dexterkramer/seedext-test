@@ -16,7 +16,11 @@ const infrastructure = {
 };
 const schema = z
   .discriminatedUnion('EXTRACTOR_MODE', [
-    z.object({ EXTRACTOR_MODE: z.literal('simulated'), ...infrastructure }),
+    z.object({
+      EXTRACTOR_MODE: z.literal('simulated'),
+      SIMULATOR_MODE: z.enum(['success', 'fail-first-generation', 'transient']).default('success'),
+      ...infrastructure,
+    }),
     z.object({
       EXTRACTOR_MODE: z.literal('llm'),
       ...infrastructure,
@@ -35,6 +39,7 @@ export function workerConfig(env: Env) {
     TEMPORAL_TASK_QUEUE: env.TEMPORAL_TASK_QUEUE,
     RABBITMQ_URL: readSecret(env, 'RABBITMQ_URL'),
     EXTRACTOR_MODE: mode,
+    SIMULATOR_MODE: env.SIMULATOR_MODE,
     LOG_LEVEL: env.LOG_LEVEL,
     LLM_MODEL: env.LLM_MODEL,
     LLM_API_KEY: readSecret(env, 'LLM_API_KEY', mode === 'llm'),

@@ -34,7 +34,8 @@ services:
       RABBITMQ_URL: amqp://seedext:local-demo@rabbitmq:5672
       TEMPORAL_ADDRESS: temporal:7233
       TEMPORAL_NAMESPACE: default
-      TEMPORAL_TASK_QUEUE: seedext-probe
+      TEMPORAL_TASK_QUEUE: seedext-extraction
+      SIMULATOR_MODE: ${SIMULATOR_MODE:-success}
     depends_on:
       init:
         condition: service_completed_successfully

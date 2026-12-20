@@ -1,4 +1,6 @@
-import { proxyActivities } from '@temporalio/workflow';
+import { proxyActivities, ApplicationFailure } from '@temporalio/workflow';
+import type { Execution } from '@seedext/db';
+import type { extractionActivities } from '../extraction/activities.js';
 import type * as activities from './activities.js';
 
 const { probe } = proxyActivities<typeof activities>({
@@ -14,4 +16,21 @@ const { probe } = proxyActivities<typeof activities>({
 
 export async function probeWorkflow(id: string) {
   return probe(id);
+}
+
+const extraction = proxyActivities<ReturnType<typeof extractionActivities>>({
+  startToCloseTimeout: '10s',
+  retry: { maximumAttempts: 3, initialInterval: '500ms', maximumInterval: '2s' },
+});
+
+export async function extractionWorkflow(execution: Execution) {
+  try {
+    await extraction.prepareExtraction(execution);
+    await extraction.simulateExtraction(execution);
+    await extraction.consolidateResults(execution);
+    await extraction.finalizeExtraction(execution);
+  } catch {
+    await extraction.failExtraction(execution);
+    throw ApplicationFailure.nonRetryable('EXTRACTION_FAILED');
+  }
 }

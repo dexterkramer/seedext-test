@@ -44,7 +44,11 @@ async function initiate(
   closed: AbortSignal,
 ) {
   const row = await db.outboxMessage.findFirst({
-    where: { ...event, eventType, run: { generation: event.generation } },
+    where: {
+      ...event,
+      eventType,
+      run: { generation: event.generation, workflowId: initiationId(event) },
+    },
     select: { id: true },
   });
   if (!row) return false;
@@ -61,25 +65,45 @@ async function initiate(
   return true;
 }
 
-export async function consume(broker: Broker, db: Database, start: Starter) {
+export async function consume(
+  broker: Broker,
+  db: Database,
+  start: Starter,
+  onExhausted?: (event: ExtractionRequested) => Promise<void>,
+) {
   const { channel, queue, closed } = broker;
   async function handle(message: ConsumeMessage) {
     const event = decode(message);
     if (event) {
+      let verified = false;
       // Keep the delivery unacknowledged throughout three bounded starter attempts.
       for (const backoff of [0, 100, 300]) {
         if (backoff) await delay(backoff, undefined, { signal: closed });
         if (closed.aborted) return;
         let accepted;
         try {
-          accepted = await initiate(db, event, start, closed);
+          accepted = await initiate(
+            db,
+            event,
+            (...args) => {
+              verified = true;
+              return start(...args);
+            },
+            closed,
+          );
         } catch {
           continue;
         }
-        if (!accepted) break;
+        if (!accepted) {
+          if (!closed.aborted) channel.nack(message, false, false);
+          return;
+        }
         if (!closed.aborted) channel.ack(message);
         return;
       }
+      // When lookup itself is unavailable we cannot trust the payload or settle the delivery.
+      if (!verified) return broker.close();
+      if (!closed.aborted) await onExhausted?.(event);
     }
     if (!closed.aborted) channel.nack(message, false, false);
   }

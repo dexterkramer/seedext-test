@@ -4,6 +4,12 @@ import { meetingWhere } from '../authorization/meeting.js';
 import { requireMeeting } from '../authorization/access.js';
 
 type Event =
+  | {
+      eventType: 'EXTRACTION_REQUESTED' | 'EXTRACTION_RETRIED';
+      targetType: 'RUN';
+      targetId: string;
+      metadata: { generation: number };
+    }
   | { eventType: 'SHARE_GRANTED' | 'SHARE_REVOKED'; targetType: 'USER'; targetId: string }
   | {
       eventType: 'ITEM_UPDATED' | 'ITEM_APPROVED' | 'ITEM_REJECTED' | 'ACTION_STATUS_CHANGED';

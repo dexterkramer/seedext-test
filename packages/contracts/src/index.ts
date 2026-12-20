@@ -5,3 +5,4 @@ export type ApplicationName = z.infer<typeof applicationName>;
 export * from './meetings.js';
 export * from './ids.js';
 export * from './items.js';
+export * from './extraction.js';

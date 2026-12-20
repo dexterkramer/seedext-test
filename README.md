@@ -1,6 +1,6 @@
 # Seedext
 
-M07 runs PostgreSQL 17, the meeting API with collaborative review, sharing and audit history, RabbitMQ 4, an outbox dispatcher and a standalone Temporal workflow. The web scaffold remains standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
+M08 runs the meeting API, PostgreSQL 17, RabbitMQ 4 and a Temporal worker for asynchronous simulated extraction. Meetings start with empty results. The web scaffold remains standalone.
 
 ## Start the local demo
 
@@ -28,6 +28,24 @@ curl -H "x-demo-user-id: u-201" "http://127.0.0.1:3000/trpc/meetings.get?input=%
 ```
 
 For `m-010`, recipient `u-201` sees minimal metadata and approved summaries (empty on a fresh import). Change the procedure to `meetings.transcript` with the same input to see a 403. Participant `u-206` can read the transcript. Foreign user `u-103` gets 404 for both procedures, just like an unknown meeting. Missing or invalid identities get 401 on protected reads. The public demo selector returns only names and IDs.
+
+## Try simulated extraction
+
+Owners and participants can request extraction, check progress and retry a failed run. For example, run these commands against the local demo and repeat the status query until completion.
+
+```sh
+curl -H "x-demo-user-id: u-102" -H "content-type: application/json" -d '{"meetingId":"m-001"}' http://127.0.0.1:3000/trpc/extraction.request
+curl -H "x-demo-user-id: u-102" "http://127.0.0.1:3000/trpc/extraction.status?input=%7B%22meetingId%22%3A%22m-001%22%7D"
+curl -H "x-demo-user-id: u-102" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22m-001%22%7D"
+```
+
+The request commits a run, audit event and outbox row together. Status returns the latest run or null and optionally accepts a `runId` for that meeting. Progress goes from `PENDING` through `PROCESSING` to `COMPLETED` or `FAILED`. Repeating a request for the same meeting, transcript and simulator versions reuses the run and preserves edits. Shared recipients see approved items only.
+
+The simulator scans every segment for a small set of French phrases and creates source-linked drafts. Expect one action and one decision for `m-001`. Unmatched meetings can complete with no items. These examples demonstrate the lifecycle and do not measure extraction quality. No external model is called.
+
+For a fresh meeting, set `SIMULATOR_MODE=fail-first-generation` in the shell before Compose startup to exercise terminal failure. POST to `/trpc/extraction.retry` with the failed run's `meetingId`, `runId` and `generation`. The same run gets a new generation and workflow ID. Stale or nonfailed retries return 409. Mode `transient` fails the first simulation attempt and lets Temporal retry automatically. The default is `success`.
+
+Run `pnpm test:extraction` for the isolated HTTP → PostgreSQL → RabbitMQ → Temporal → PostgreSQL → HTTP suite included in `pnpm test:integration`.
 
 ## Review and sharing
 
@@ -74,13 +92,13 @@ Run `docker compose exec worker node apps/worker/dist/index.js --check` to check
 
 One dispatcher publishes pending rows as persistent `extraction.requested` events containing only run ID, generation and correlation ID. It marks publication after a routed broker confirmation and reconnects on failure. A crash before the update can cause duplicate delivery. The receiver uses a stable run/generation key and requires an idempotent starter.
 
-The starter is a test stub only. Compose leaves events queued until workflow initiation is integrated. The test consumer ACKs after acceptance and dead-letters invalid messages or failures after three attempts per delivery. Treat the contents of `seedext.extraction.start.dead` as untrusted. Replay is manual.
+The consumer checks the outbox and generation, then ACKs after Temporal accepts the workflow or confirms a matching existing execution. Invalid messages and exhausted starts go to `seedext.extraction.start.dead`. A pending run with three failed initiation attempts becomes `FAILED` with `START_FAILED`. Retry through the API. Treat dead letters as untrusted. A prolonged database outage during terminal failure reporting can leave a stale run requiring manual reconciliation.
 
 ## Verify Temporal
 
 Run `pnpm test:temporal` for the real server, client and worker suite included in `pnpm test:integration`. It uses a fresh Compose project and unique task queue, simulates transient and persistent failures, checks timeouts and duplicate starts, and replaces the worker and restarts the server during a retry.
 
-Compose runs the headless Temporal development server with a separate SQLite file in the `temporaldata` volume. This single-node setup is for local use only. The worker polls `seedext-probe` in the default namespace and drains on shutdown. The standalone workflow calls one fake Activity and returns the probe ID and attempt number. It has no connection to the RabbitMQ consumer or meeting data.
+Compose runs the headless Temporal development server with a separate SQLite file in the `temporaldata` volume. This single-node setup is for local use only. The worker polls `seedext-extraction` in the default namespace and drains on shutdown. Temporal Activities prepare, simulate, consolidate and finalize the run. Only execution identifiers cross the workflow boundary. PostgreSQL holds the candidate content, drafts, sources, revisions and business audit.
 
 ## Run outside Compose
 
@@ -92,7 +110,7 @@ Set `APP_MODE=demo` explicitly before starting the API, even for a production bu
 | ----------------- | ------------------------------------------------------------ |
 | `pnpm dev:web`    | Vite serves a minimal React page at the local URL it prints. |
 | `pnpm dev:api`    | Fastify listens on `127.0.0.1:3000` by default.              |
-| `pnpm dev:worker` | Runs the dispatcher and Temporal probe worker.               |
+| `pnpm dev:worker` | Runs the dispatcher, workflow starter and Temporal worker.   |
 
 The worker needs the migrated database setting and a separate RabbitMQ instance via `RABBITMQ_URL` or `RABBITMQ_URL_FILE`. Set `TEMPORAL_ADDRESS` (host:port), `TEMPORAL_NAMESPACE` and `TEMPORAL_TASK_QUEUE` for a reachable Temporal instance. Compose keeps the broker and Temporal ports internal. Use separate terminals for each process. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
 

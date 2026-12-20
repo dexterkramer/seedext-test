@@ -19,6 +19,7 @@ test('simulator defaults do not resolve or retain credentials', () => {
   expect(workerConfig({ ...services, LLM_API_KEY_FILE: 'missing' })).toEqual({
     ...services,
     EXTRACTOR_MODE: 'simulated',
+    SIMULATOR_MODE: 'success',
     LOG_LEVEL: 'info',
   });
 });
@@ -38,6 +39,7 @@ test('direct and mounted secrets are equivalent', () => {
 });
 
 test.each([
+  { ...services, SIMULATOR_MODE: 'canary' },
   llm,
   { ...llm, LLM_API_KEY: ' ' },
   { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: '' },

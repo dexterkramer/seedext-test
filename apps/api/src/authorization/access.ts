@@ -12,13 +12,13 @@ export async function requireMeeting(
   db: Prisma.TransactionClient,
   viewer: Viewer,
   meetingId: string,
-  action: 'readPrivate' | 'manageShares',
+  action: 'readPrivate' | 'manageShares' | 'extract',
 ) {
   const allowed = await db.meeting.findFirst({
     where: meetingWhere(viewer, action, meetingId),
-    select: { id: true },
+    select: { id: true, transcriptHash: true },
   });
-  if (allowed) return;
+  if (allowed) return allowed;
   const visible = await db.meeting.findFirst({
     where: meetingWhere(viewer, 'read', meetingId),
     select: { id: true },
