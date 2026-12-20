@@ -5,3 +5,5 @@ allowBuilds:
   '@prisma/engines': true
   prisma: true
   esbuild: false
+  '@swc/core': false
+  protobufjs: false

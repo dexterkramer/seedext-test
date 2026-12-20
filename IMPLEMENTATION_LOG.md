@@ -241,3 +241,30 @@ access for drafts. Assignment alone confers no rights.
   on final runs. Focused counts overlap. Hosted CI was not run.
 - Delivery risk remains high through Temporal and backend integration
   (M07–M08), the simulator UI (M09–M10) and final M15–M16 gates.
+
+## M07 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- M06 approved. Added the headless Temporal 1.11.0 CLI image with its own
+  SQLite volume, health and namespace probes, worker-only configuration,
+  TypeScript SDK 1.28.0 and graceful shutdown. The isolated Workflow calls
+  one fake Activity with a three-attempt cap and 3s start-to-close timeout.
+  No RabbitMQ starter wiring, extraction or business data in history.
+- Initial SDK install stopped on pnpm build-script policy. Kept SWC and
+  protobufjs scripts disabled. Frozen install and native SDK loading passed.
+  An isolated Compose server passed health and namespace checks.
+- `pnpm test:temporal` passed 7/7 including the parent. Checked duplicate
+  starts before and after completion, transient retry, exhaustion, timeout,
+  offline readiness and the same run resuming on attempt two after worker
+  replacement and server restart. I initially filtered only TypeScript logs.
+  The late completion exposed a native task token in test output. Routed
+  native logs through the severity-only filter and verified clean rerun output.
+- Fresh isolated `docker compose up --build --wait`, worker `--check`,
+  real Workflow execution, API readiness, grant/revoke and activity checks
+  passed. Removed temporary volumes. The server is for local development.
+- Rebuilt and repeated the smoke after log filtering. SIGTERM yielded worker
+  exit 0. `pnpm verify` passed typecheck, lint, formatting, seven builds
+  and 67 checks (4 fixture, 62 Vitest, 1 asset). `pnpm test:integration`
+  passed 40/40 including five parents and the focused Temporal suite.
+  Real HTTP, PostgreSQL, RabbitMQ and Temporal ran with zero failures or
+  skips. Hosted CI was not run. No scope deviations. Delivery risk remains
+  high through M08 backend integration, M09–M10 UI and M15–M16 final gates.

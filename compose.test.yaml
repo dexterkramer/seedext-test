@@ -1,4 +1,11 @@
 services:
+  temporal:
+    profiles: ['temporal', 'messaging']
+    extends:
+      file: compose.yaml
+      service: temporal
+    ports:
+      - '127.0.0.1::7233'
   rabbitmq:
     profiles: ['messaging']
     extends:
@@ -20,5 +27,6 @@ services:
     ports:
       - '127.0.0.1::5432'
 volumes:
+  temporaldata:
   pgdata:
   rabbitdata:

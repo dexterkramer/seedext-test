@@ -37,18 +37,31 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
     amqp = endpoint();
   }
   const worker = ['--import', 'tsx', 'apps/worker/src/index.ts'];
+  const temporal = compose('port', 'temporal', '7233');
+  assert.match(temporal, /^127\.0\.0\.1:\d+$/);
+  const taskQueue = 'test-' + randomUUID();
   const env = () => ({
     SystemRoot: process.env.SystemRoot,
     PATH: process.env.PATH,
     DATABASE_URL: url,
     RABBITMQ_URL: amqp,
+    TEMPORAL_ADDRESS: temporal,
+    TEMPORAL_NAMESPACE: 'default',
+    TEMPORAL_TASK_QUEUE: taskQueue,
   });
-  const check = () =>
+  const check = (namespace = 'default') =>
     spawnSync(process.execPath, [...worker, '--check'], {
-      env: env(),
+      env: { ...env(), TEMPORAL_NAMESPACE: namespace },
       timeout: 15000,
       encoding: 'utf8',
     });
+
+  await t.test('worker readiness rejects an unknown Temporal namespace safely', () => {
+    const result = check('absent-' + randomUUID());
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr.trim(), 'Worker configuration or connectivity check failed');
+    assert.equal(result.stdout, '');
+  });
 
   const meeting = await db.meeting.findUniqueOrThrow({ where: { id: 'm-001' } });
   const run = {

@@ -13,6 +13,7 @@
   "include": [
     "apps/api/src",
     "apps/worker/src",
+    "apps/worker/test",
     "apps/web/vite.config.ts",
     "packages/*/src",
     "tests"

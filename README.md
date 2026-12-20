@@ -1,6 +1,6 @@
 # Seedext
 
-M06 runs PostgreSQL 17, the meeting API with collaborative review, sharing and audit history, RabbitMQ 4 and an outbox dispatcher. The web scaffold remains standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
+M07 runs PostgreSQL 17, the meeting API with collaborative review, sharing and audit history, RabbitMQ 4, an outbox dispatcher and a standalone Temporal workflow. The web scaffold remains standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
 
 ## Start the local demo
 
@@ -10,7 +10,7 @@ With Docker and Compose v2 or newer, run from the repository root.
 docker compose up --build
 ```
 
-Compose starts PostgreSQL and RabbitMQ on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed service credentials are for this local synthetic demo only.
+Compose starts PostgreSQL, RabbitMQ and Temporal on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed service credentials are for this local synthetic demo only.
 
 Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volumes. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
 
@@ -70,11 +70,17 @@ For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm 
 
 ## Verify messaging
 
-Run `docker compose exec worker node apps/worker/dist/index.js --check` to check the outbox table and broker topology. The API only needs PostgreSQL. Run `pnpm test:messaging` for the isolated PostgreSQL and RabbitMQ tests included in `pnpm test:integration`.
+Run `docker compose exec worker node apps/worker/dist/index.js --check` to check the outbox table, broker topology and Temporal namespace. The API only needs PostgreSQL. Run `pnpm test:messaging` for the isolated messaging and worker readiness tests included in `pnpm test:integration`.
 
 One dispatcher publishes pending rows as persistent `extraction.requested` events containing only run ID, generation and correlation ID. It marks publication after a routed broker confirmation and reconnects on failure. A crash before the update can cause duplicate delivery. The receiver uses a stable run/generation key and requires an idempotent starter.
 
 The starter is a test stub only. Compose leaves events queued until workflow initiation is integrated. The test consumer ACKs after acceptance and dead-letters invalid messages or failures after three attempts per delivery. Treat the contents of `seedext.extraction.start.dead` as untrusted. Replay is manual.
+
+## Verify Temporal
+
+Run `pnpm test:temporal` for the real server, client and worker suite included in `pnpm test:integration`. It uses a fresh Compose project and unique task queue, simulates transient and persistent failures, checks timeouts and duplicate starts, and replaces the worker and restarts the server during a retry.
+
+Compose runs the headless Temporal development server with a separate SQLite file in the `temporaldata` volume. This single-node setup is for local use only. The worker polls `seedext-probe` in the default namespace and drains on shutdown. The standalone workflow calls one fake Activity and returns the probe ID and attempt number. It has no connection to the RabbitMQ consumer or meeting data.
 
 ## Run outside Compose
 
@@ -86,9 +92,9 @@ Set `APP_MODE=demo` explicitly before starting the API, even for a production bu
 | ----------------- | ------------------------------------------------------------ |
 | `pnpm dev:web`    | Vite serves a minimal React page at the local URL it prints. |
 | `pnpm dev:api`    | Fastify listens on `127.0.0.1:3000` by default.              |
-| `pnpm dev:worker` | Starts the outbox dispatcher.                                |
+| `pnpm dev:worker` | Runs the dispatcher and Temporal probe worker.               |
 
-The worker needs the migrated database setting and a separate RabbitMQ instance via `RABBITMQ_URL` or `RABBITMQ_URL_FILE`. Compose keeps the broker port internal. Use separate terminals for each process. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
+The worker needs the migrated database setting and a separate RabbitMQ instance via `RABBITMQ_URL` or `RABBITMQ_URL_FILE`. Set `TEMPORAL_ADDRESS` (host:port), `TEMPORAL_NAMESPACE` and `TEMPORAL_TASK_QUEUE` for a reachable Temporal instance. Compose keeps the broker and Temporal ports internal. Use separate terminals for each process. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
 
 Try these public diagnostics in a browser.
 

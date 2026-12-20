@@ -1,5 +1,16 @@
 # Local synthetic demo only. No shared or production credentials.
 services:
+  temporal:
+    image: temporalio/temporal:1.11.0
+    command:
+      ['server', 'start-dev', '--ip', '0.0.0.0', '--headless', '--db-filename', '/tmp/temporal.db']
+    volumes:
+      - temporaldata:/tmp
+    healthcheck:
+      test: ['CMD', 'temporal', 'operator', 'cluster', 'health']
+      interval: 3s
+      timeout: 5s
+      retries: 20
   rabbitmq:
     image: rabbitmq:4-alpine
     hostname: rabbitmq
@@ -14,16 +25,22 @@ services:
       timeout: 8s
       retries: 20
   worker:
+    restart: on-failure
     build:
       context: .
       target: worker
     environment:
       DATABASE_URL: postgresql://seedext:local-demo@postgres:5432/seedext
       RABBITMQ_URL: amqp://seedext:local-demo@rabbitmq:5672
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: seedext-probe
     depends_on:
       init:
         condition: service_completed_successfully
       rabbitmq:
+        condition: service_healthy
+      temporal:
         condition: service_healthy
     healthcheck:
       test: ['CMD', 'node', 'apps/worker/dist/index.js', '--check']
@@ -78,5 +95,6 @@ services:
       init:
         condition: service_completed_successfully
 volumes:
+  temporaldata:
   pgdata:
   rabbitdata:

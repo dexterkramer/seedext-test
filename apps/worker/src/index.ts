@@ -17,7 +17,7 @@ async function main() {
   const stop = new AbortController();
   process.once('SIGINT', () => stop.abort());
   process.once('SIGTERM', () => stop.abort());
-  try {
+  async function dispatch() {
     while (!stop.signal.aborted) {
       try {
         const broker = await openBroker(config.RABBITMQ_URL);
@@ -37,6 +37,26 @@ async function main() {
         logger.warn({ event: 'dispatcher.unavailable' });
       }
       if (!stop.signal.aborted) await delay(2000);
+    }
+  }
+  try {
+    const { checkTemporal } = await import('./temporal/check.js');
+    await checkTemporal(config);
+    if (check) return await dispatch();
+    const { createProbeWorker, installRuntime } = await import('./temporal/runtime.js');
+    installRuntime((severity) => logger.warn({ event: 'temporal.diagnostic', severity }));
+    const { worker, connection } = await createProbeWorker(config);
+    const running = worker.run().finally(() => stop.abort());
+    const shutdown = () => {
+      if (worker.getState() === 'RUNNING') worker.shutdown();
+    };
+    stop.signal.addEventListener('abort', shutdown, { once: true });
+    if (stop.signal.aborted) shutdown();
+    try {
+      await Promise.all([running, dispatch()]);
+    } finally {
+      stop.abort();
+      await connection.close();
     }
   } finally {
     await db.$disconnect();

@@ -6,7 +6,7 @@ import { apiConfig } from '../apps/api/src/config.js';
 import { createServer } from '../apps/api/src/server.js';
 import { database } from '../packages/db/dist/index.js';
 
-export async function testStack(t: TestContext, profile?: 'messaging') {
+export function isolatedCompose(t: TestContext, profile?: 'messaging' | 'temporal') {
   const project = 'seedext-test-' + randomUUID();
   function compose(...args: string[]) {
     return execFileSync(
@@ -29,7 +29,12 @@ export async function testStack(t: TestContext, profile?: 'messaging') {
   t.after(() => {
     compose('down', '--volumes');
   });
-  compose('up', '--wait', '--wait-timeout', '60');
+  compose('up', '--wait', '--wait-timeout', '90', ...(profile === 'temporal' ? ['temporal'] : []));
+  return compose;
+}
+
+export async function testStack(t: TestContext, profile?: 'messaging') {
+  const compose = isolatedCompose(t, profile);
   const address = compose('port', 'postgres', '5432');
   assert.match(address, /^127\.0\.0\.1:\d+$/);
   const url = 'postgresql://seedext_test:isolated-test@' + address + '/seedext_test';
