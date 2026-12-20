@@ -1,0 +1,122 @@
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+
+const project = 'seedext-test-' + randomUUID();
+function compose(...args: string[]) {
+  return execFileSync('docker', ['compose', '-p', project, '-f', 'compose.yaml', ...args], {
+    env: {
+      ...process.env,
+      SEED_EXT_WEB_PORT: '0',
+      SEED_EXT_API_PORT: '0',
+      SIMULATOR_MODE: 'success',
+    },
+    encoding: 'utf8',
+    timeout: 600000,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  }).trim();
+}
+
+let base: string;
+test.beforeAll(() => {
+  test.setTimeout(660000);
+  compose('up', '--build', '--wait', '--wait-timeout', '160');
+  const host = compose('port', 'web', '4173');
+  expect(host).toMatch(/^127\.0\.0\.1:\d+$/);
+  base = 'http://' + host;
+});
+test.afterAll(() => {
+  compose('down', '--volumes', '--rmi', 'local');
+});
+
+test('owner correction, conflict, approval, restricted sharing and revocation', async ({
+  page,
+  context,
+}) => {
+  const choose = async (tab: Page, id: string) => {
+    await tab.getByLabel('Demo user').selectOption(id);
+    await expect(tab.getByLabel('Demo user')).toHaveValue(id);
+  };
+  const openWeek = async (tab: Page) => tab.getByRole('link', { name: /semaine 1/i }).click();
+  const button = (tab: Page, name: string) => tab.getByRole('button', { name, exact: true });
+  const action = (tab: Page) =>
+    tab.locator('[data-slot=card]').filter({ has: button(tab, 'Mark complete') });
+  await page.goto(base);
+  await choose(page, 'u-102');
+  await openWeek(page);
+  await button(page, 'Start extraction').click();
+  await expect(page.getByText('Extraction complete', { exact: true })).toBeVisible({
+    timeout: 45000,
+  });
+  await expect(page.getByText(/Draft/)).toHaveCount(2);
+  await action(page).getByRole('button', { name: 'Source evidence' }).click();
+  await expect(page.getByRole('blockquote').first()).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto(base);
+  await choose(other, 'u-103');
+  await openWeek(other);
+  await expect(button(other, 'Share')).toHaveCount(0);
+  await action(other).getByRole('button', { name: 'Edit' }).click();
+  await other.getByLabel('Title', { exact: true }).fill('Stale edit');
+
+  await action(page).getByRole('button', { name: 'Edit' }).click();
+  const title = page.getByLabel('Title', { exact: true });
+  await title.fill('  ');
+  await button(page, 'Save changes').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await title.fill('Confirm the agenda');
+  await page.getByRole('combobox', { name: 'Assignee', exact: true }).selectOption('u-102');
+  await button(page, 'Save changes').click();
+  await expect(page.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
+
+  await button(other, 'Save changes').click();
+  await expect(other.getByRole('alert')).toContainText('Someone changed');
+  await expect(other.getByLabel('Title', { exact: true })).toHaveValue('Stale edit');
+  await button(other, 'Discard and reload').click();
+  await expect(other.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
+  await other.close();
+
+  await action(page).getByRole('button', { name: 'Approve' }).click();
+  await expect(action(page)).toContainText('Approved');
+  await button(page, 'Mark complete').click();
+  await expect(button(page, 'Reopen')).toBeVisible();
+  await page.getByRole('link', { name: 'My actions' }).click();
+  await page.getByRole('link', { name: /Confirm the agenda/ }).click();
+  await button(page, 'Share').click();
+  await page.getByLabel('Choose a colleague').selectOption('u-106');
+  await button(page, 'Grant access').click();
+  await expect(button(page, 'Revoke access')).toHaveCount(2);
+  await button(page, 'Activity').click();
+  await expect(page.getByText('Access granted', { exact: true })).toBeVisible();
+  await expect(page.getByText('Item approved', { exact: true })).toBeVisible();
+
+  await choose(page, 'u-106');
+  await openWeek(page);
+  await expect(page.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
+  await expect(page.locator('[data-slot=card]')).toHaveCount(1);
+  await expect(page.getByText('Read-only')).toBeVisible();
+  await expect(page.locator('blockquote, .turn')).toHaveCount(0);
+  for (const label of ['Activity', 'Share', 'Edit', 'Source evidence', 'Start extraction'])
+    await expect(button(page, label)).toHaveCount(0);
+  await choose(page, 'u-102');
+  await openWeek(page);
+  await button(page, 'Share').click();
+  await page
+    .getByText('Antoine Perrin', { exact: true })
+    .locator('..')
+    .getByRole('button', { name: 'Revoke access' })
+    .click();
+  await expect(button(page, 'Revoke access')).toHaveCount(1);
+  await choose(page, 'u-106');
+  await page.goto(base + '/reunions/m-001');
+  await expect(page.getByText('Meeting unavailable')).toBeVisible();
+  await choose(page, 'u-103');
+  await page.goto(base + '/reunions/m-010');
+  await expect(page.getByText('Meeting unavailable')).toBeVisible();
+  const denied = await page.request.get(base + '/trpc/meetings.get', {
+    params: { input: JSON.stringify({ meetingId: 'm-010' }) },
+    headers: { 'x-demo-user-id': 'u-103' },
+  });
+  expect(denied.status()).toBe(404);
+});

@@ -19,6 +19,8 @@ import { cancellable, useTRPC } from './api';
 import { dateLabel } from './dates';
 import { Card, LoadError, Skeleton } from './components/ui';
 import { Extraction } from './Extraction';
+import { Collaboration } from './Collaboration';
+import { Assignment, Review } from './Review';
 
 type Detail = z.infer<typeof meetingDetail>;
 
@@ -69,6 +71,7 @@ export function Meeting({ meetingId }: { meetingId: string }) {
         <Results meeting={meeting} />
       ) : (
         <>
+          <Collaboration meetingId={meetingId} owner={meeting.access === 'owner'} />
           <Extraction meetingId={meetingId} empty={meeting.results.length === 0} />
           {meeting.results.length > 0 && <Results meeting={meeting} />}
           <Transcript meetingId={meetingId} />
@@ -90,7 +93,7 @@ function Results({ meeting }: { meeting: Detail }) {
           <span className={item.kind === 'ACTION' ? 'symbol' : 'symbol decision'}>
             {item.kind === 'ACTION' ? <CheckSquare2 /> : <Milestone />}
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap gap-2 text-xs font-semibold text-muted">
               {item.kind === 'ACTION' ? t.results.action : t.results.decision}
               {'reviewState' in item && <span>· {t.review[item.reviewState]}</span>}
@@ -100,6 +103,10 @@ function Results({ meeting }: { meeting: Detail }) {
             </div>
             <h4 className="font-semibold">{item.title}</h4>
             {item.description && <p className="mt-1 text-sm text-muted">{item.description}</p>}
+            <Assignment item={item} />
+            {meeting.access !== 'shared' && 'reviewState' in item && (
+              <Review meetingId={meeting.id} item={item} />
+            )}
           </div>
         </Card>
       ))}

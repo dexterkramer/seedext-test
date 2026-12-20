@@ -1,6 +1,6 @@
 # Seedext
 
-M09 adds a French and English meeting workspace to the meeting API, PostgreSQL 17, RabbitMQ 4 and Temporal worker. Meetings start with empty results. The simulator requires no model credentials.
+Review simulated actions and decisions in French or English, check their evidence and share approved results with colleagues. Meetings start with empty results. The simulator requires no model credentials.
 
 ## Start the local demo
 
@@ -10,6 +10,8 @@ With Docker and Compose v2 or newer, run from the repository root.
 docker compose up --build
 ```
 
+Open [the workspace](http://127.0.0.1:5173) once the web service is healthy. Use `SEED_EXT_WEB_PORT` to change the host port. No host Node.js install is required for the demo.
+
 Compose starts PostgreSQL, RabbitMQ and Temporal on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed service credentials are for this local synthetic demo only.
 
 Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volumes. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
@@ -18,20 +20,17 @@ Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial 
 
 ## Try the workspace
 
-Leave Compose running on its default API port. In a second terminal at the repository root, use Node.js 26 and pnpm 11.25.0.
+The interface follows the first French or English language in your browser preferences, defaulting to English. Reload after changing preferences. Meeting content stays in its original language.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm dev:web
-```
+1. Choose Hugo (`u-102`) in the top right. Open the week 1 meeting (`m-001`) and start extraction. Navigate away or refresh to see persisted progress. A completed run can be reused.
+2. Open source evidence on the action. Edit the title, assign it to Hugo, save and approve. Leave the decision in draft. Mark the action complete and open **My actions** to find it again.
+3. Open **Share** and grant access to Antoine (`u-106`). Check **Activity** for the approval and grant.
+4. Switch to Antoine and open the same meeting. Only the approved action is visible. The transcript, drafts, evidence and activity stay private.
+5. Switch back to Hugo and revoke Antoine's access. Return to Antoine and try `/reunions/m-001`. Access is gone. With Inès (`u-103`), `/reunions/m-010` is also denied.
 
-Open the local URL printed by Vite (normally http://localhost:5173). The interface uses the first French or English language in your browser preferences, defaulting to English. Reload after changing preferences. Meeting content stays in its original language.
+To test a conflict, open the same item for editing in two tabs as Hugo and Inès. Save different changes in sequence. The second tab keeps the unsaved text for copying and offers to discard and reload. Editing approved content returns it to draft. Access changes take effect on the server immediately. Refresh an already open recipient page to fetch the latest state.
 
-Select `u-102` in the top right and open the week 1 meeting (`m-001`). Choose **Start extraction** (**Lancer l’extraction**), visit another meeting, then return or reload. The workspace reads progress and results from the API. With the failure simulator enabled, choose **Retry extraction** (**Relancer l’extraction**) after the first failure.
-
-Switch to `u-101` and reopen the same meeting. This viewer has read-only access to approved results. The transcript and drafts stay private. The tab remembers only the selected public demo ID in session storage. Anyone can switch demo identities. Use synthetic data only.
-
-The web server currently runs separately from Compose. Editing, approval, sharing controls and integrated web startup are planned for M10.
+Only the selected public demo ID is remembered in tab session storage. Anyone can switch identities. Use synthetic data only.
 
 ## Try the meeting API
 
@@ -101,6 +100,8 @@ pnpm test:integration
 
 `pnpm verify` runs type checking, lint, formatting, unit and HTTP tests, the production asset scan and builds. `pnpm data:inspect` validates the original checksum and fixture relationships without a database. `pnpm test:integration` requires Docker and creates a separate Compose project, PostgreSQL volume and ephemeral loopback port per suite. It tests migrations, ingestion, integrity, rollback, readiness and authorized HTTP reads, then removes only the test resources.
 
+Run `pnpm test:e2e` for one Playwright journey on a fresh Compose project with temporary loopback ports. On Windows it uses installed Chrome. Elsewhere install Chromium first with `pnpm exec playwright install chromium`. The test removes its own volumes and locally built images. Keep disk space available for Docker builds.
+
 For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL. `pnpm test:web` runs the live React test included in `pnpm test:integration`. It uses jsdom and real HTTP, PostgreSQL, RabbitMQ, Temporal and a simulator worker in an isolated test stack. Component tests in `pnpm verify` cover delayed responses during viewer changes, empty lists and offline recovery.
 
 ## Verify messaging
@@ -137,10 +138,10 @@ Try these public diagnostics in a browser.
 - [Readiness](http://127.0.0.1:3000/health/ready) checks the organization table through Prisma and returns 503 when unavailable.
 - [tRPC ping](http://127.0.0.1:3000/trpc/ping?input=%7B%22message%22%3A%22ping%22%7D) returns `pong` and the server-generated `x-request-id`.
 
-The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to `http://127.0.0.1:3000`.
+The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to the API service in Compose and to `http://127.0.0.1:3000` in host development.
 
 The worker defaults to `EXTRACTOR_MODE=simulated`. The `llm` setting validates `LLM_MODEL` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE` (a runtime-mounted file). No provider calls are implemented. Keep secret files outside the repository.
 
-The development images retain build tools and run as a non-root user. The web target contains static assets only.
+Compose builds separate targets for init, API, worker and web. Each runs separately as a non-root user with its own environment. The local demo uses Vite preview to serve the compiled web assets. Use production hosting before external deployment.
 
 The original synthetic inputs remain under `seedext-exercice-data/`. Keep private correspondence out of any archive, including when packaging the working tree manually.

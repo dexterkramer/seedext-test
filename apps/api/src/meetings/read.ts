@@ -1,9 +1,34 @@
 import type { Viewer } from '@seedext/contracts';
 import type { Database } from '@seedext/db';
 import { meetingWhere } from '../authorization/meeting.js';
+import { requireMeeting } from '../authorization/access.js';
 import { publicFields, privateFields, published, snapshot } from '../items/projection.js';
 
 const metadata = { id: true, title: true, startedAt: true } as const;
+
+export async function colleagues(db: Database, viewer: Viewer, meetingId: string) {
+  await requireMeeting(db, viewer, meetingId, 'readPrivate');
+  const rows = await db.user.findMany({
+    where: { organizationId: viewer.organizationId },
+    select: {
+      id: true,
+      name: true,
+      participation: {
+        where: {
+          organizationId: viewer.organizationId,
+          meeting: meetingWhere(viewer, 'readPrivate', meetingId),
+        },
+        select: { meetingId: true },
+      },
+    },
+    orderBy: { name: 'asc' },
+  });
+  return rows.map(({ id, name, participation }) => ({
+    id,
+    name,
+    participant: id === viewer.id || participation.length > 0,
+  }));
+}
 
 export async function listMeetings(db: Database, viewer: Viewer) {
   const rows = await db.meeting.findMany({

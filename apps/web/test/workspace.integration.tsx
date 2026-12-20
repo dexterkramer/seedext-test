@@ -1,4 +1,12 @@
-import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  cleanup,
+  configure,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, inject, test, vi } from 'vitest';
 import { App } from '../src/App';
@@ -8,7 +16,10 @@ vi.hoisted(() => {
 });
 
 // Do not dump private transcript markup on assertion failures.
-configure({ getElementError: (message) => new Error(message ?? 'Missing element') });
+configure({
+  asyncUtilTimeout: 5000,
+  getElementError: (message) => new Error(message ?? 'Missing element'),
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -58,6 +69,14 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   open();
   await screen.findByText('Extraction terminée', {}, { timeout: 20000 });
   await waitFor(() => expect(screen.getAllByText(/Brouillon/)).toHaveLength(2));
+  const decision = within(screen.getByText('Décision').closest('section')!);
+  fireEvent.click(decision.getByRole('button', { name: 'Modifier' }));
+  expect(decision.queryByLabelText('Responsable')).toBeNull();
+  fireEvent.change(decision.getByLabelText('Titre'), { target: { value: 'Choix à revoir' } });
+  fireEvent.click(decision.getByRole('button', { name: 'Enregistrer' }));
+  await decision.findByRole('heading', { name: 'Choix à revoir' });
+  fireEvent.click(decision.getByRole('button', { name: 'Rejeter' }));
+  await decision.findByText(/Rejeté/);
   expect(requests.filter((path) => path === '/trpc/extraction.request')).toHaveLength(1);
   expect(requests.filter((path) => path === '/trpc/extraction.retry')).toHaveLength(1);
   select('u-201');

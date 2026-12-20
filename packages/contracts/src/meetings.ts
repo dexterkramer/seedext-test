@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { demoUserId, meetingInput } from './ids.js';
 import { publishedItem, reviewItem } from './items.js';
 export const demoUser = z.strictObject({ id: demoUserId, name: z.string() });
+export const colleague = demoUser.extend({ participant: z.boolean() });
 export const viewerSchema = demoUser.extend({
   organizationId: z.string(),
   role: z.enum(['ADMIN', 'MEMBER']),

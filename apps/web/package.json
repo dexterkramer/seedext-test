@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.22",
     "@seedext/contracts": "workspace:*",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.9",
@@ -16,6 +17,7 @@
     "lucide-react": "^1.94.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "react-hook-form": "^7.94.0",
     "react-router": "^8.5.5",
     "sonner": "^2.0.8",
     "tailwindcss": "^4.3.5",

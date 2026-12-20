@@ -2,6 +2,7 @@ import { initTRPC, TRPCError } from '@trpc/server';
 import type { Database } from '@seedext/db';
 import {
   demoUser,
+  colleague,
   viewerSchema,
   meetingInput,
   runStatus,
@@ -26,7 +27,7 @@ import { activity } from './audit/events.js';
 import { requestExtraction, extractionStatus } from './extraction/service.js';
 import { updateItem, myActions, revisions } from './items/service.js';
 import { listShares, changeShare } from './shares/service.js';
-import { getMeeting, getTranscript, listMeetings } from './meetings/read.js';
+import { colleagues, getMeeting, getTranscript, listMeetings } from './meetings/read.js';
 import { z } from 'zod';
 
 const t = initTRPC.context<{ requestId: string; db: Database; viewer: Viewer | null }>().create({
@@ -108,6 +109,10 @@ export const router = t.router({
       .query(({ ctx }) => ctx.viewer),
   }),
   meetings: t.router({
+    colleagues: protectedProcedure
+      .input(meetingInput)
+      .output(colleague.array())
+      .query(({ ctx, input }) => colleagues(ctx.db, ctx.viewer, input.meetingId)),
     activity: protectedProcedure
       .input(meetingInput)
       .output(activityEvent.array())

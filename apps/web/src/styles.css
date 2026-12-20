@@ -1,5 +1,53 @@
 @import 'tailwindcss' source('./');
 
+.compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #d6e1e3;
+  border-radius: 10px;
+  background: white;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.compact svg {
+  width: 16px;
+  height: 16px;
+}
+.compact.accept,
+.compact[aria-expanded='true'],
+.compact:hover {
+  background: #e4f6f1;
+  color: #075d53;
+  border-color: #a9d8cd;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+form label {
+  display: block;
+  font-weight: 600;
+}
+.field {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+  background: white;
+  font-weight: 400;
+  border: 1px solid #cad7db;
+  border-radius: 9px;
+}
+label .field {
+  margin-top: 5px;
+}
+.field[aria-invalid='true'] {
+  border-color: #b63824;
+}
+
 @theme {
   --color-primary: #076b60;
   --color-muted: #5e6f7a;

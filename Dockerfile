@@ -5,8 +5,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm build
 
-FROM scratch AS web
-COPY --from=build /workspace/apps/web/dist /
+FROM build AS web
+RUN install -d -o node -g node /workspace/apps/web/node_modules/.vite-temp
+USER node
+WORKDIR /workspace/apps/web
+CMD ["node", "node_modules/vite/bin/vite.js", "preview", "--mode", "compose", "--host", "0.0.0.0", "--port", "4173", "--strictPort"]
 
 FROM build AS init
 USER node

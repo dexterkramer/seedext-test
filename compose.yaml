@@ -1,5 +1,25 @@
 # Local synthetic demo only. No shared or production credentials.
 services:
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - '127.0.0.1:${SEED_EXT_WEB_PORT:-5173}:4173'
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:4173/trpc/demo.listUsers').then(r=>r.ok?r.json():Promise.reject())",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
   temporal:
     image: temporalio/temporal:1.11.0
     command:

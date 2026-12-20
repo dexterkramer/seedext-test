@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   demoUser,
+  colleague,
   viewerSchema,
   meetingSummary,
   privateMeeting,
@@ -20,6 +21,33 @@ test('protected tRPC reads over HTTP against seeded PostgreSQL', async (t) => {
   const fixtures = loadFixtures();
   const request = http(base);
   const get = (id: string) => ({ meetingId: id });
+  await t.test('meeting colleagues are private and scoped to the viewer organization', async () => {
+    for (const user of ['u-102', 'u-103']) {
+      const members = colleague
+        .array()
+        .parse(await request('meetings.colleagues', user, get('m-001')));
+      assert.deepEqual(members.map((m) => m.id).sort(), [
+        'u-101',
+        'u-102',
+        'u-103',
+        'u-104',
+        'u-105',
+        'u-106',
+        'u-107',
+        'u-108',
+      ]);
+      assert.deepEqual(
+        members
+          .filter((m) => m.participant)
+          .map((m) => m.id)
+          .sort(),
+        ['u-102', 'u-103', 'u-104', 'u-107'],
+      );
+    }
+    await request('meetings.colleagues', 'u-101', get('m-001'), 'FORBIDDEN');
+    await request('meetings.colleagues', 'u-201', get('m-001'), 'NOT_FOUND');
+    await request('meetings.colleagues', 'u-106', get('m-001'), 'NOT_FOUND');
+  });
   await t.test('selector is minimal and membership always comes from the server', async () => {
     const users = demoUser.array().parse(await request('demo.listUsers'));
     assert.equal(users.length, 22);

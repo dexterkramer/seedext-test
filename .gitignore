@@ -12,3 +12,5 @@ secrets/
 *.key
 /packages/db/src/generated/
 *.log
+/test-results/
+/playwright-report/

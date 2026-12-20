@@ -100,3 +100,48 @@ test('shows a recoverable error without leaking transport details', async () => 
   fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]!);
   await screen.findByText('No meetings available.');
 });
+
+test('validates external assignments and clears private forms on a viewer change', async () => {
+  const paths = mount((path, id) => {
+    if (path === 'meetings.list') return [summary];
+    if (path === 'meetings.get')
+      return id === 'u-101'
+        ? {
+            ...detail,
+            results: [
+              {
+                kind: 'ACTION',
+                id: 'a',
+                title: 'Check delivery',
+                description: null,
+                actionStatus: 'OPEN',
+                reviewState: 'DRAFT',
+                version: 1,
+                dueDate: null,
+                assignee: { label: 'Supplier' },
+                sourceSegmentIds: [],
+              },
+            ],
+          }
+        : { ...summary, access: 'shared', results: [] };
+    if (path === 'meetings.colleagues') return [];
+    if (path === 'meetings.transcript') return { segments: [] };
+    return null;
+  });
+  await screen.findByText(/Supplier \(External or unresolved\)/);
+  fireEvent.click(screen.getByText('Edit'));
+  fireEvent.change(await screen.findByLabelText('Name or label'), { target: { value: '   ' } });
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Private correction' } });
+  fireEvent.click(screen.getByText('Save changes'));
+  await screen.findByRole('alert');
+  expect(paths).not.toContain('items.update');
+  fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-102' } });
+  await screen.findByText('Read-only');
+  expect(screen.queryByDisplayValue('Private correction')).toBeNull();
+  expect(screen.queryByText('Activity')).toBeNull();
+  expect(screen.queryByText('Share')).toBeNull();
+  expect(paths.filter((path) => path === 'meetings.colleagues')).toHaveLength(1);
+  fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-101' } });
+  fireEvent.click(await screen.findByText('Edit'));
+  expect((await screen.findByLabelText<HTMLInputElement>('Title')).value).toBe('Check delivery');
+});

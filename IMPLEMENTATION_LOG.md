@@ -358,3 +358,37 @@ access for drafts. Assignment alone confers no rights.
   Node tests and 1 French React test using HTTP, PostgreSQL, RabbitMQ and
   Temporal. No failures or skips. Hosted CI and a new manual browser pass
   were not run. M10 and final delivery risks remain unchanged.
+
+## M10 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- Added bilingual evidence, corrections, approval/rejection, action status,
+  My actions, activity and owner-only sharing. React Hook Form and Zod
+  validate edits against the version captured on opening. Conflicts preserve
+  unsaved text for copying. A private meeting-scoped tRPC lookup limits
+  colleague choices to the viewer's organization. Existing server policies
+  still decide each mutation. Switching viewers discards local forms.
+- Compose serves the compiled app via Vite preview on loopback with a
+  same-origin API proxy. Updated the demo instructions and CI. The first
+  image export exhausted C: before startup. After the user freed space,
+  restored separate Docker targets as requested and kept the web service.
+- A live test edit needed formatting. During the cold build the fail-closed
+  process test timed out (71/72 passed). The unchanged configuration suite
+  passed 12/12 separately. Chrome timed out on my exact label selector for
+  the assignee select. Switched to the accessible combobox role and name.
+- `pnpm install --frozen-lockfile`, `pnpm data:inspect` and `pnpm verify`
+  passed (4 fixture checks, 72 Vitest, 1 asset check, types, lint, formatting
+  and 7 builds). Focused test counts overlap. Vite warned about bundle size
+  (523 KB JS) and dependency directives.
+- `pnpm test:integration` passed 52 Node tests and 1 French React test
+  with real HTTP, PostgreSQL, RabbitMQ and Temporal. `pnpm test:e2e`
+  passed 1 Chrome journey covering evidence, editing, a two-tab conflict,
+  approval, completion, My actions, sharing, activity, restricted views,
+  revocation and foreign-ID denial. Zero final failures or skips.
+- `docker compose up --build --wait --wait-timeout 180` on a fresh project
+  passed on the default ports. Init exited 0, all six services were healthy,
+  worker `--check`, API readiness, deep links, CSP and the proxied directory
+  passed. Removed isolated projects, volumes and locally built test images.
+- Local synthetic demo only. An open recipient page needs a refetch to
+  reflect revocation. Hosted CI was not run. Delivery risk remains high
+  for M11–M14 extraction and M15–M16 hardening and submission. No scope
+  deferrals or access-policy changes.
