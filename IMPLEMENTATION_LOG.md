@@ -130,3 +130,36 @@ No CORS, provider calls, business endpoints or infrastructure dependencies.
 - Development server images retain build tools. Limits are per process.
   No scope changes. Delivery risk remains high with M03–M08 backend work,
   M09–M10 UI and M15–M16 hardening and clean startup ahead. M03 awaits approval.
+
+## M03 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+M02 approved. Added PostgreSQL 17 Compose services, Prisma 7.10.1 with the
+PostgreSQL adapter, initial migration and tenant, evidence and immutability
+constraints. API readiness checks the migrated database with bounded timeouts.
+Only the init container mounts the fixtures, read-only. No M04 access procedures.
+
+- Reproduced the four M00 checks before migration. `pnpm data:inspect` and
+  real import agreed on 2 organizations, 22 users, 12 meetings, 1,435 turns,
+  10 valid grants and one rejection (m-010 to u-103). Verified u-201 retained,
+  exact source text, timings, meeting-local IDs and speaker links. New meeting
+  insertion gates initial shares in one transaction. Reimport skips existing
+  relationships to preserve revocations, so it does not repair missing rows.
+- Prisma validation, client generation, frozen install and initial Compose
+  build/start passed. HTTP readiness returned 200. Repeated migration and
+  import succeeded without overwriting an edit or restoring a removed share.
+- Initial recovery assertion failed (7 passes, 2 failures including the parent).
+  A separate stop/start reproduced a changed ephemeral host port. Changed the
+  integration test to pause/resume PostgreSQL at a stable address. The direct
+  rerun passed all 9 checks including the parent. A malformed URL probe also
+  exposed an unsafe URL constructor call. The first guard duplicated the field
+  name (32/33 Vitest passed). Piped validation now checks URL syntax first.
+- Final `pnpm verify` passed typecheck, lint, formatting, seven builds and
+  38 checks (4 fixture, 33 Vitest, 1 asset). `pnpm test:integration` passed
+  9/9 including the parent. Zero failed or skipped in both final runs.
+  Separate `docker compose up --build --wait` and PostgreSQL restart probes
+  confirmed readiness on the internal service hostname. The image smoke test
+  preceded the final invalid-URL refinement. Removed isolated test volumes.
+- Staged Gitleaks scan clean. Hosted CI not run. Local demo uses a shared
+  bootstrap database role for init and API. Revisit privileges before real
+  deployment. No scope changes. Risk remains high through M04–M08 authorization,
+  review and async integration, M09–M10 UI and M15–M16 hardening and delivery.

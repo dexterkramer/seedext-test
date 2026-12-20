@@ -10,4 +10,5 @@ coverage/
 secrets/
 *.pem
 *.key
+/packages/db/src/generated/
 *.log

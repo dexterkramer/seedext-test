@@ -8,3 +8,4 @@ checks/m00.mjs
 pnpm-lock.yaml
 **/dist/
 coverage/
+packages/db/src/generated/

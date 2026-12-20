@@ -1,0 +1,51 @@
+# Local synthetic demo only. No shared or production credentials.
+services:
+  postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: seedext
+      POSTGRES_USER: seedext
+      POSTGRES_PASSWORD: local-demo
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  init:
+    build:
+      context: .
+      target: init
+    environment:
+      DATABASE_URL: postgresql://seedext:local-demo@postgres:5432/seedext
+    volumes:
+      - ./seedext-exercice-data:/workspace/seedext-exercice-data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      APP_MODE: demo
+      DATABASE_URL: postgresql://seedext:local-demo@postgres:5432/seedext
+    ports:
+      - '127.0.0.1:${SEED_EXT_API_PORT:-3000}:3000'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+    depends_on:
+      init:
+        condition: service_completed_successfully
+volumes:
+  pgdata:

@@ -18,3 +18,8 @@
 **/.env*
 **/node_modules
 **/dist
+**/generated
+!packages/db/prisma.config.ts
+!packages/db/prisma/schema.prisma
+!packages/db/prisma/migrations/migration_lock.toml
+!packages/db/prisma/migrations/*/migration.sql

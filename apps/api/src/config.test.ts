@@ -3,14 +3,17 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { apiConfig } from './config.js';
 
-test('demo API requires no infrastructure credentials and drops unrelated settings', () => {
+const DATABASE_URL = 'postgresql://localhost/api_test';
+test('demo API requires only PostgreSQL and drops unrelated settings', () => {
   const config = apiConfig({
+    DATABASE_URL,
     APP_MODE: 'demo',
     NODE_ENV: 'production',
     API_PORT: '4000',
     LLM_API_KEY: 'private',
   });
   expect(config).toEqual({
+    DATABASE_URL,
     APP_MODE: 'demo',
     API_PORT: 4000,
     API_HOST: '127.0.0.1',
@@ -21,6 +24,9 @@ test('demo API requires no infrastructure credentials and drops unrelated settin
 });
 
 test.each([
+  { DATABASE_URL: undefined },
+  { DATABASE_URL: 'invalid-private-value' },
+  { DATABASE_URL: 'https://private.invalid/db' },
   { APP_MODE: undefined },
   { APP_MODE: 'private' },
   { API_PORT: '65536' },
@@ -29,7 +35,7 @@ test.each([
   { API_RATE_LIMIT: '0' },
   { LOG_LEVEL: 'private' },
 ])('rejects invalid API settings without values %#', (env) => {
-  const parse = () => apiConfig({ APP_MODE: 'demo', ...env });
+  const parse = () => apiConfig({ APP_MODE: 'demo', DATABASE_URL, ...env });
   expect(parse).toThrow(/^Invalid settings: [A-Z_]+$/);
 });
 
@@ -40,7 +46,12 @@ test('API process fails closed outside demo mode', () => {
     {
       encoding: 'utf8',
       timeout: 8000,
-      env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, APP_MODE: 'private' },
+      env: {
+        SystemRoot: process.env.SystemRoot,
+        PATH: process.env.PATH,
+        APP_MODE: 'private',
+        DATABASE_URL,
+      },
     },
   );
   expect(result.status).toBe(1);

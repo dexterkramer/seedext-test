@@ -1,0 +1,277 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum MeetingSource {
+  ASSISTANT
+  IMPORT
+}
+
+enum ShareOrigin {
+  IMPORTED
+  USER
+}
+
+enum RunState {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ItemKind {
+  ACTION
+  DECISION
+}
+
+enum ReviewState {
+  DRAFT
+  APPROVED
+  REJECTED
+}
+
+enum ActionStatus {
+  OPEN
+  DONE
+}
+
+enum ActorType {
+  USER
+  AI
+  SYSTEM
+}
+
+model Organization {
+  id       String    @id
+  name     String
+  sector   String
+  users    User[]
+  meetings Meeting[]
+}
+
+model User {
+  id             String               @id
+  organizationId String
+  organization   Organization         @relation(fields: [organizationId], references: [id])
+  name           String
+  email          String
+  title          String
+  role           Role
+  ownedMeetings  Meeting[]
+  participation  MeetingParticipant[]
+  received       MeetingShare[]       @relation("Recipient")
+  granted        MeetingShare[]       @relation("Grantor")
+  requests       ExtractionRun[]
+  assignments    MeetingItem[]
+  revisions      ItemRevision[]
+  events         AuditEvent[]
+
+  @@unique([organizationId, id])
+}
+
+model Meeting {
+  id                   String                @id
+  organizationId       String
+  organization         Organization          @relation(fields: [organizationId], references: [id])
+  ownerId              String
+  owner                User                  @relation(fields: [organizationId, ownerId], references: [organizationId, id])
+  title                String
+  startedAt            DateTime              @db.Timestamptz(3)
+  durationMinutes      Int
+  language             String
+  source               MeetingSource
+  transcriptHash       String
+  participants         MeetingParticipant[]
+  externalParticipants ExternalParticipant[]
+  segments             TranscriptSegment[]
+  shares               MeetingShare[]
+  runs                 ExtractionRun[]
+  items                MeetingItem[]
+  events               AuditEvent[]
+
+  @@unique([organizationId, id])
+}
+
+model MeetingParticipant {
+  organizationId String
+  meetingId      String
+  userId         String
+  meeting        Meeting             @relation(fields: [organizationId, meetingId], references: [organizationId, id])
+  user           User                @relation(fields: [organizationId, userId], references: [organizationId, id])
+  segments       TranscriptSegment[]
+
+  @@id([meetingId, userId])
+}
+
+model ExternalParticipant {
+  meetingId String
+  id        String
+  name      String
+  company   String?
+  title     String?
+  meeting   Meeting             @relation(fields: [meetingId], references: [id])
+  segments  TranscriptSegment[]
+
+  @@id([meetingId, id])
+}
+
+model TranscriptSegment {
+  meetingId   String
+  id          String
+  position    Int
+  speaker     String
+  userId      String?
+  externalId  String?
+  text        String
+  start       Float
+  end         Float
+  meeting     Meeting              @relation(fields: [meetingId], references: [id])
+  participant MeetingParticipant?  @relation(fields: [meetingId, userId], references: [meetingId, userId], onDelete: Restrict)
+  external    ExternalParticipant? @relation(fields: [meetingId, externalId], references: [meetingId, id], onDelete: Restrict)
+  evidence    ItemSource[]
+  starts      ExtractionChunk[]    @relation("First")
+  ends        ExtractionChunk[]    @relation("Last")
+
+  @@id([meetingId, id])
+  @@unique([meetingId, position])
+}
+
+model MeetingShare {
+  organizationId String
+  meetingId      String
+  recipientId    String
+  origin         ShareOrigin
+  grantedById    String?
+  createdAt      DateTime    @default(now())
+  meeting        Meeting     @relation(fields: [organizationId, meetingId], references: [organizationId, id])
+  recipient      User        @relation("Recipient", fields: [organizationId, recipientId], references: [organizationId, id])
+  grantedBy      User?       @relation("Grantor", fields: [organizationId, grantedById], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([meetingId, recipientId])
+}
+
+model ExtractionRun {
+  id             String            @id @default(uuid())
+  organizationId String
+  meetingId      String
+  requesterId    String
+  meeting        Meeting           @relation(fields: [organizationId, meetingId], references: [organizationId, id])
+  requester      User              @relation(fields: [organizationId, requesterId], references: [organizationId, id])
+  state          RunState          @default(PENDING)
+  progress       Int               @default(0)
+  workflowId     String?           @unique
+  generation     Int               @default(1)
+  transcriptHash String
+  promptVersion  String
+  model          String
+  configVersion  String
+  budget         Json
+  usage          Json              @default("{}")
+  result         Json?
+  errorCode      String?
+  createdAt      DateTime          @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  chunks         ExtractionChunk[]
+  items          MeetingItem[]
+
+  @@unique([meetingId, id])
+}
+
+model ExtractionChunk {
+  runId          String
+  meetingId      String
+  chunkIndex     Int
+  firstSegmentId String
+  lastSegmentId  String
+  fingerprint    String
+  candidates     Json
+  model          String
+  promptVersion  String
+  configVersion  String
+  usage          Json
+  run            ExtractionRun     @relation(fields: [meetingId, runId], references: [meetingId, id])
+  first          TranscriptSegment @relation("First", fields: [meetingId, firstSegmentId], references: [meetingId, id])
+  last           TranscriptSegment @relation("Last", fields: [meetingId, lastSegmentId], references: [meetingId, id])
+
+  @@id([runId, chunkIndex])
+}
+
+model MeetingItem {
+  id             String         @id @default(uuid())
+  organizationId String
+  meetingId      String
+  runId          String
+  kind           ItemKind
+  title          String
+  description    String?
+  assigneeUserId String?
+  assigneeLabel  String?
+  dueDate        DateTime?      @db.Date
+  reviewState    ReviewState    @default(DRAFT)
+  actionStatus   ActionStatus?
+  version        Int            @default(1)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  meeting        Meeting        @relation(fields: [organizationId, meetingId], references: [organizationId, id])
+  run            ExtractionRun  @relation(fields: [meetingId, runId], references: [meetingId, id])
+  assignee       User?          @relation(fields: [organizationId, assigneeUserId], references: [organizationId, id], onDelete: Restrict)
+  sources        ItemSource[]
+  revisions      ItemRevision[]
+
+  @@unique([meetingId, id])
+  @@unique([organizationId, id])
+}
+
+model ItemSource {
+  meetingId String
+  itemId    String
+  segmentId String
+  item      MeetingItem       @relation(fields: [meetingId, itemId], references: [meetingId, id])
+  segment   TranscriptSegment @relation(fields: [meetingId, segmentId], references: [meetingId, id])
+
+  @@id([itemId, segmentId])
+}
+
+model ItemRevision {
+  organizationId String
+  itemId         String
+  version        Int
+  snapshot       Json
+  actorId        String?
+  origin         ActorType
+  createdAt      DateTime    @default(now())
+  item           MeetingItem @relation(fields: [organizationId, itemId], references: [organizationId, id])
+  actor          User?       @relation(fields: [organizationId, actorId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([itemId, version])
+}
+
+model AuditEvent {
+  id             String    @id @default(uuid())
+  organizationId String
+  meetingId      String
+  actorType      ActorType
+  actorId        String?
+  eventType      String
+  targetType     String
+  targetId       String
+  metadata       Json?
+  createdAt      DateTime  @default(now())
+  meeting        Meeting   @relation(fields: [organizationId, meetingId], references: [organizationId, id])
+  actor          User?     @relation(fields: [organizationId, actorId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([meetingId, createdAt])
+}

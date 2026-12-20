@@ -30,7 +30,14 @@ test('real HTTP health, typed ping, safe errors and per-IP limits', async () => 
       logs += line;
     },
   });
-  const server = await createServer(apiConfig({ APP_MODE: 'demo', API_RATE_LIMIT: '4' }), logger);
+  const server = await createServer(
+    apiConfig({
+      APP_MODE: 'demo',
+      DATABASE_URL: 'postgresql://localhost/api_test',
+      API_RATE_LIMIT: '4',
+    }),
+    logger,
+  );
   try {
     const base = await server.listen({ host: '127.0.0.1', port: 0 });
     const get = (path: string) =>

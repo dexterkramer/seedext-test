@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from '@trpc/server/adapters/fastify';
 import { createLogger } from '@seedext/observability';
+import { database } from '@seedext/db';
 import type { ApiConfig } from './config.js';
 import { router } from './router.js';
 
@@ -36,6 +37,18 @@ export async function createServer(config: ApiConfig, logger = createLogger(conf
   await server.register(helmet);
   await server.register(rateLimit, { max: config.API_RATE_LIMIT, timeWindow: '1 minute' });
   server.get('/health/live', async () => ({ status: 'ok' }));
+  const db = database(config.DATABASE_URL);
+  server.addHook('onClose', async () => {
+    await db.$disconnect();
+  });
+  server.get('/health/ready', async (_request, reply) => {
+    try {
+      await db.organization.findFirst({ select: { id: true } });
+      return { status: 'ready' };
+    } catch {
+      return reply.code(503).send({ status: 'unavailable' });
+    }
+  });
   await server.register(fastifyTRPCPlugin, {
     prefix: '/trpc',
     trpcOptions: {

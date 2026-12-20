@@ -2,6 +2,12 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
 export type Env = Readonly<Record<string, string | undefined>>;
+export const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ }).pipe(
+  z.string().refine((value) => {
+    const url = new URL(value);
+    return Boolean(url.hostname && url.pathname.length > 1);
+  }),
+);
 export const logLevel = z
   .enum(['silent', 'fatal', 'error', 'warn', 'info', 'debug', 'trace'])
   .default('info');

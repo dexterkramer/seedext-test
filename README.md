@@ -1,6 +1,20 @@
 # Seedext
 
-M02 provides a demo-only API shell, a React page and a one-shot worker. Meeting review, persistence, authentication and background processing are still pending.
+M03 runs PostgreSQL 17 and a demo API shell. Meeting access, review and background processing are still pending. The web and worker scaffolds remain standalone.
+
+## Start the local demo
+
+With Docker and Compose v2 or newer, run from the repository root.
+
+```sh
+docker compose up --build
+```
+
+Compose starts PostgreSQL on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed database credentials are for this local synthetic demo only.
+
+Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volume. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
+
+Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial shares. The report counts input grants separately from newly created meetings. It rejects the cross-organization declaration from `m-010` to `u-103` and keeps `u-201`. Segment IDs are one-based within a meeting (`s1`, `s2`, …). Only unique participant names resolve. Anonymous labels stay unassigned.
 
 ## Local verification
 
@@ -8,12 +22,16 @@ Use Node.js 26 (also supports Node 24.13+ on the 24.x line), pnpm 11.25.0 and Gi
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm data:inspect
 pnpm verify
+pnpm test:integration
 ```
 
-The verification script runs type checking, ESLint, Prettier, the original fixture checks, Vitest smoke tests and all workspace builds. No credentials or external services are needed for testing. Run `pnpm test` for tests alone or `node --test checks/m00.mjs` for the read-only fixture checks.
+`pnpm verify` runs type checking, lint, formatting, unit and HTTP tests, the production asset scan and builds. `pnpm data:inspect` validates the original checksum and fixture relationships without a database. `pnpm test:integration` requires Docker and creates a uniquely named Compose project with its own PostgreSQL volume and ephemeral loopback port. It tests migration, ingestion, database constraints, rollback, restart and readiness, then removes only that project's resources.
 
-## Run locally
+## Run outside Compose
+
+For a separate local PostgreSQL database set `DATABASE_URL` or `DATABASE_URL_FILE` in the shell, then run `pnpm db:migrate` and `pnpm data:import`. The API requires the same database setting. The Compose database has no published host port.
 
 Set `APP_MODE=demo` explicitly before starting the API, even for a production build. Use `$env:APP_MODE = 'demo'` in PowerShell or `export APP_MODE=demo` in a POSIX shell. See `.env.example` and `.env.test.example` for process settings. The server does not load files automatically. Tests inject their own settings and use ephemeral HTTP ports.
 
@@ -28,22 +46,13 @@ Use separate terminals for the web and API processes. Stop them with Ctrl+C. Eac
 Try these public diagnostics in a browser.
 
 - [Liveness](http://127.0.0.1:3000/health/live) returns `{"status":"ok"}`.
+- [Readiness](http://127.0.0.1:3000/health/ready) checks the organization table through Prisma and returns 503 when unavailable.
 - [tRPC ping](http://127.0.0.1:3000/trpc/ping?input=%7B%22message%22%3A%22ping%22%7D) returns `pong` and the server-generated `x-request-id`.
 
 The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. The page does not call the API yet.
 
 The worker defaults to `EXTRACTOR_MODE=simulated`. The `llm` setting validates `LLM_MODEL` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE` (a runtime-mounted file). No provider calls are implemented. Keep secret files outside the repository.
 
-## Initial container builds
-
-```sh
-docker build --target api -t seedext-m02-api:local .
-docker run --rm -e APP_MODE=demo -p 127.0.0.1:3000:3000 seedext-m02-api:local
-docker build --target worker -t seedext-m02-worker:local .
-docker run --rm seedext-m02-worker:local
-docker build --target web -t seedext-m02-web:local .
-```
-
-The API and worker development images retain build tools and run as a non-root user. The web target contains static assets only. Compose and service readiness checks come later.
+The development images retain build tools and run as a non-root user. The web target contains static assets only.
 
 The original synthetic inputs remain under `seedext-exercice-data/`. Keep private correspondence out of any archive, including when packaging the working tree manually.
