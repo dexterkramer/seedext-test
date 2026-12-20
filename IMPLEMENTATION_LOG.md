@@ -78,3 +78,28 @@ The working tree on main was clean before this correction.
   explicitly if packaging the working directory at M16.
 - No services ran or were required. No dataset discrepancies or scope changes.
   M01 awaits approval. Delivery risk remains high through M08, M10 and M15–M16.
+
+## M01 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+M00 approved. Added the pnpm 11.25.0 workspace and lockfile, strict TypeScript,
+tsx, ESLint, Prettier, Vitest, README and basic CI with pinned Gitleaks.
+Only the shared Zod application names, Fastify listener, React/Vite shell and
+one-shot worker are present. No business routes, services or scope changes.
+
+- Registry DNS required an approved install outside the sandbox. pnpm paused
+  for esbuild script policy. I duplicated its generated YAML key, caught by
+  the next install. Kept one `allowBuilds` entry with esbuild disabled.
+  The packaged binary worked without the install script.
+- `pnpm install --frozen-lockfile` and `pnpm verify` passed locally (Node
+  26.13.0 for application commands) and in a fresh temporary checkout of the
+  staged files (Node 24.22.3, empty node_modules, cached packages). Each run
+  passed typecheck, lint, formatting, 4 M00 checks and 4 Vitest tests with
+  0 failures or skips. All four workspace builds succeeded.
+- Tested Fastify over HTTP, React static rendering, worker process exit and
+  contract validation. Additional Node probes confirmed source and built API
+  404s, Vite dev and preview HTML and JS responses, `pnpm dev:worker` and
+  compiled worker output. No browser journey or external services required.
+- Reviewed staged files and checked whitespace and common private markers.
+  Hosted CI and Gitleaks remain unverified. Docker Desktop's Linux engine
+  was unavailable locally. Restore it before M03 integration tests.
+  Delivery risk remains high through M08, M10 and M15–M16. M02 awaits approval.

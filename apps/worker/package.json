@@ -1,0 +1,13 @@
+{
+  "name": "@seedext/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@seedext/contracts": "workspace:*"
+  }
+}

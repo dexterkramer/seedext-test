@@ -1,0 +1,14 @@
+{
+  "name": "@seedext/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@seedext/contracts": "workspace:*",
+    "fastify": "^5.6.0"
+  }
+}

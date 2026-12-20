@@ -1,1 +1,11 @@
 /RECRUITMENT_EMAIL.md
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+!.env.test.example
+secrets/
+*.log

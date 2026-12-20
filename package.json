@@ -1,0 +1,31 @@
+{
+  "name": "@seedext/workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": "^24.13.0 || ^26.0.0"
+  },
+  "scripts": {
+    "build:contracts": "pnpm --filter @seedext/contracts build",
+    "dev:api": "pnpm build:contracts && pnpm --filter @seedext/api dev",
+    "dev:worker": "pnpm build:contracts && pnpm --filter @seedext/worker dev",
+    "dev:web": "pnpm build:contracts && pnpm --filter @seedext/web dev",
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm build:contracts && tsc --noEmit && tsc -p apps/web",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test checks/m00.mjs && pnpm build:contracts && vitest run",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^26.0.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.6.0",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.60.0",
+    "vitest": "^4.1.0"
+  }
+}

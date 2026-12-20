@@ -1,0 +1,10 @@
+seedext-exercice-data/
+RECRUITMENT_EMAIL.md
+AGENTS.md
+ARCHITECTURE.md
+IMPLEMENTATION_PLAN.md
+IMPLEMENTATION_LOG.md
+checks/m00.mjs
+pnpm-lock.yaml
+**/dist/
+coverage/
