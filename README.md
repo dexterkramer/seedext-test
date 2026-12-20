@@ -1,6 +1,6 @@
 # Seedext
 
-M03 runs PostgreSQL 17 and a demo API shell. Meeting access, review and background processing are still pending. The web and worker scaffolds remain standalone.
+M04 runs PostgreSQL 17 and a read-only meeting API. The web and worker scaffolds remain standalone. Review, sharing mutations and background processing are still pending.
 
 ## Start the local demo
 
@@ -16,6 +16,19 @@ Inspect the import summary with `docker compose logs init`. Stop with `docker co
 
 Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial shares. The report counts input grants separately from newly created meetings. It rejects the cross-organization declaration from `m-010` to `u-103` and keeps `u-201`. Segment IDs are one-based within a meeting (`s1`, `s2`, …). Only unique participant names resolve. Anonymous labels stay unassigned.
 
+## Try the meeting API
+
+This local demo lets anyone select a synthetic identity with the `x-demo-user-id` header. Keep it on localhost. The API resolves organization and role from PostgreSQL on each request. Admins have no automatic meeting access.
+
+```sh
+curl http://127.0.0.1:3000/trpc/demo.listUsers
+curl -H "x-demo-user-id: u-201" http://127.0.0.1:3000/trpc/viewer.me
+curl -H "x-demo-user-id: u-201" http://127.0.0.1:3000/trpc/meetings.list
+curl -H "x-demo-user-id: u-201" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22m-010%22%7D"
+```
+
+For `m-010`, recipient `u-201` sees minimal metadata and approved summaries (empty on a fresh import). Change the procedure to `meetings.transcript` with the same input to see a 403. Participant `u-206` can read the transcript. Foreign user `u-103` gets 404 for both procedures, just like an unknown meeting. Missing or invalid identities get 401 on protected reads. The public demo selector returns only names and IDs.
+
 ## Local verification
 
 Use Node.js 26 (also supports Node 24.13+ on the 24.x line), pnpm 11.25.0 and Git. Run from the repository root.
@@ -27,7 +40,9 @@ pnpm verify
 pnpm test:integration
 ```
 
-`pnpm verify` runs type checking, lint, formatting, unit and HTTP tests, the production asset scan and builds. `pnpm data:inspect` validates the original checksum and fixture relationships without a database. `pnpm test:integration` requires Docker and creates a uniquely named Compose project with its own PostgreSQL volume and ephemeral loopback port. It tests migration, ingestion, database constraints, rollback, restart and readiness, then removes only that project's resources.
+`pnpm verify` runs type checking, lint, formatting, unit and HTTP tests, the production asset scan and builds. `pnpm data:inspect` validates the original checksum and fixture relationships without a database. `pnpm test:integration` requires Docker and creates a separate Compose project, PostgreSQL volume and ephemeral loopback port per suite. It tests migrations, ingestion, integrity, rollback, readiness and authorized HTTP reads, then removes only the test resources.
+
+For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL.
 
 ## Run outside Compose
 

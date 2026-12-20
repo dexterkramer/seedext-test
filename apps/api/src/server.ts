@@ -7,6 +7,7 @@ import { createLogger } from '@seedext/observability';
 import { database } from '@seedext/db';
 import type { ApiConfig } from './config.js';
 import { router } from './router.js';
+import { resolveViewer } from './auth/demo.js';
 
 export async function createServer(config: ApiConfig, logger = createLogger(config.LOG_LEVEL)) {
   const server = Fastify({
@@ -20,6 +21,7 @@ export async function createServer(config: ApiConfig, logger = createLogger(conf
   });
   server.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    reply.header('cache-control', 'private, no-store');
   });
   server.addHook('onResponse', async (request, reply) => {
     request.log.info({
@@ -54,7 +56,11 @@ export async function createServer(config: ApiConfig, logger = createLogger(conf
     trpcOptions: {
       router,
       allowBatching: false,
-      createContext: ({ req }: CreateFastifyContextOptions) => ({ requestId: req.id }),
+      createContext: async ({ req }: CreateFastifyContextOptions) => ({
+        requestId: req.id,
+        db,
+        viewer: await resolveViewer(db, req.headers['x-demo-user-id']),
+      }),
     },
   });
   return server;

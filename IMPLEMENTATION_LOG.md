@@ -163,3 +163,28 @@ Only the init container mounts the fixtures, read-only. No M04 access procedures
   bootstrap database role for init and API. Revisit privileges before real
   deployment. No scope changes. Risk remains high through M04–M08 authorization,
   review and async integration, M09–M10 UI and M15–M16 hardening and delivery.
+
+## M04 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+M03 approved. The local demo selects a synthetic user via x-demo-user-id.
+PostgreSQL supplies identity, organization and role on each request. Added
+typed CASL/Prisma filters plus explicit tenant scope, tRPC middleware and
+strict contracts for the public selector, viewer, meeting list, detail and
+transcript. Private details expose transcript and activity permissions.
+Shared details select approved summaries only. No M05 mutations or audit query.
+
+- Frozen pnpm install passed. `pnpm test:auth` passed 8/8. `pnpm test:api`
+  passed 7/7 including the parent, over real HTTP and isolated PostgreSQL.
+  Verified all 22 lists, spoofed claims, m-005 admin denial, m-010 rejection
+  for u-103, approved-only access for u-201 and loss of access after direct
+  test fixture revocation. No real authentication is implied by demo headers.
+- My initial HTTP test accessed unvalidated JSON. TypeScript rejected three
+  accesses despite passing runtime tests. Added explicit tRPC envelope checks.
+- Final `pnpm verify` passed typecheck, lint, formatting, seven builds and
+  46 checks (4 fixture, 41 Vitest, 1 asset). `pnpm test:integration` passed
+  16/16 including both parent tests. No failures or skips. Focused gates above
+  overlap these totals. Hosted CI was not run.
+- Fresh `docker compose up --build --wait` served m-010 as shared for u-201,
+  participant for u-206 and 404 for u-103. Removed isolated projects and volumes.
+  No scope changes. Delivery risk remains high through M05 review, M06–M08
+  asynchronous integration, M09–M10 UI and M15–M16 final gates.
