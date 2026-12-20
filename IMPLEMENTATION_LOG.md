@@ -1,6 +1,6 @@
 # Implementation journal
 
-## M00 — 2026-12-20 — Checks passed, commit pending
+## M00 — 2026-12-20 — Gate passed, awaiting human acceptance
 
 The existing seedext-test repository started clean on main at f873d81 with
 origin/main reported gone. Reviewed AGENTS.md, ARCHITECTURE.md, IMPLEMENTATION_PLAN.md,
@@ -62,3 +62,19 @@ local object database. No external repository was checked.
   replacing the stale planning status with a reference to this journal.
 - `git add -- .gitignore` still failed creating .git/index.lock. The workspace
   cannot stage the updated plan and journal or commit. M01 remains on hold.
+
+### Post-commit verification — 2026-12-20
+
+The earlier staging blocker is resolved. `git log --all --stat` shows the
+initial M00 files in 8f4b63f and the plan and journal update in ac33e7e.
+The working tree on main was clean before this correction.
+
+- `node --test checks/m00.mjs` passed 4/4 with 0 failures and 0 skips.
+  `git diff --exit-code 8f4b63f -- seedext-exercice-data` was empty.
+  PowerShell confirmed 3 external records in m-004 and 1 each in m-006 and m-009.
+- `git check-ignore -v`, `git ls-files` and `git log --all` confirmed local
+  exclusion of the private file. Neither raw nor Git-filtered content hashes
+  appeared in `git cat-file --batch-all-objects`. Exclude the local file
+  explicitly if packaging the working directory at M16.
+- No services ran or were required. No dataset discrepancies or scope changes.
+  M01 awaits approval. Delivery risk remains high through M08, M10 and M15–M16.
