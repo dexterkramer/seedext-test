@@ -1,9 +1,9 @@
 import type { Viewer } from '@seedext/contracts';
 import type { Database } from '@seedext/db';
 import { meetingWhere } from '../authorization/meeting.js';
+import { publicFields, privateFields, published, snapshot } from '../items/projection.js';
 
 const metadata = { id: true, title: true, startedAt: true } as const;
-const summary = { id: true, kind: true, title: true, description: true } as const;
 
 export async function listMeetings(db: Database, viewer: Viewer) {
   const rows = await db.meeting.findMany({
@@ -25,7 +25,7 @@ export async function getMeeting(db: Database, viewer: Viewer, id: string) {
       source: true,
       items: {
         where: { organizationId: viewer.organizationId },
-        select: { ...summary, reviewState: true },
+        select: privateFields,
         orderBy: { id: 'asc' },
       },
     },
@@ -38,7 +38,7 @@ export async function getMeeting(db: Database, viewer: Viewer, id: string) {
       access: ownerId === viewer.id ? 'owner' : 'participant',
       canReadTranscript: true,
       canReadActivity: true,
-      results: items,
+      results: items.map(snapshot),
     } as const;
   }
   // Resolve visibility again in the shared query and never fetch private columns here.
@@ -48,7 +48,7 @@ export async function getMeeting(db: Database, viewer: Viewer, id: string) {
       ...metadata,
       items: {
         where: { organizationId: viewer.organizationId, reviewState: 'APPROVED' },
-        select: summary,
+        select: publicFields,
         orderBy: { id: 'asc' },
       },
     },
@@ -59,7 +59,7 @@ export async function getMeeting(db: Database, viewer: Viewer, id: string) {
     title: shared.title,
     startedAt: shared.startedAt.toISOString(),
     access: 'shared',
-    results: shared.items,
+    results: shared.items.map(published),
   } as const;
 }
 

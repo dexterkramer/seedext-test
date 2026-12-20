@@ -1,6 +1,6 @@
 # Seedext
 
-M04 runs PostgreSQL 17 and a read-only meeting API. The web and worker scaffolds remain standalone. Review, sharing mutations and background processing are still pending.
+M05 runs PostgreSQL 17 and a meeting API with collaborative review, sharing and audit history. The web and worker scaffolds remain standalone. Extraction is pending, so a fresh import contains meetings and transcripts with empty result lists.
 
 ## Start the local demo
 
@@ -28,6 +28,30 @@ curl -H "x-demo-user-id: u-201" "http://127.0.0.1:3000/trpc/meetings.get?input=%
 ```
 
 For `m-010`, recipient `u-201` sees minimal metadata and approved summaries (empty on a fresh import). Change the procedure to `meetings.transcript` with the same input to see a 403. Participant `u-206` can read the transcript. Foreign user `u-103` gets 404 for both procedures, just like an unknown meeting. Missing or invalid identities get 401 on protected reads. The public demo selector returns only names and IDs.
+
+## Review and sharing
+
+Run `pnpm test:api` to exercise review with deterministic actions and decisions in disposable databases. The demo importer never inserts test results.
+
+| tRPC procedure                                 | Who can use it       | Behavior                                                                                                                 |
+| ---------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `items.update`                                 | Owner or participant | Edit content, approve or reject a result, complete or reopen an action                                                   |
+| `items.revisions`, `meetings.activity`         | Owner or participant | Read item snapshots or meeting events                                                                                    |
+| `shares.list`, `shares.grant`, `shares.revoke` | Owner                | Manage results-only access for same-organization nonparticipants                                                         |
+| `items.myActions`                              | Selected viewer      | List assigned actions across accessible meetings, including drafts for owners and participants, excluding rejected items |
+
+Use the version returned by `meetings.get` as `expectedVersion` when posting JSON to `/trpc/items.update`. For example, replace the item ID and version below with a current action.
+
+```json
+{
+  "meetingId": "m-005",
+  "itemId": "action",
+  "expectedVersion": 1,
+  "change": { "type": "edit", "fields": { "kind": "ACTION", "title": "Send the agenda" } }
+}
+```
+
+Stale writes return HTTP 409. Reload before reapplying a correction. Content edits return results to draft and hide them from recipients until reapproved. Completion is independent of approval. Assignment accepts an internal user ID, a label or null and never grants access. Unchanged edits and duplicate grants or revocations create no additional history.
 
 ## Local verification
 

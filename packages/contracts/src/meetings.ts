@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const demoUserId = z.string().regex(/^u-\d{3}$/);
+import { demoUserId, meetingInput } from './ids.js';
+import { publishedItem, reviewItem } from './items.js';
 export const demoUser = z.strictObject({ id: demoUserId, name: z.string() });
 export const viewerSchema = demoUser.extend({
   organizationId: z.string(),
@@ -8,22 +9,15 @@ export const viewerSchema = demoUser.extend({
 });
 export type Viewer = z.infer<typeof viewerSchema>;
 
-export const meetingInput = z.strictObject({ meetingId: z.string().regex(/^m-\d{3}$/) });
 export const meetingSummary = z.strictObject({
   id: meetingInput.shape.meetingId,
   title: z.string(),
   startedAt: z.iso.datetime(),
 });
 
-const resultSummary = z.strictObject({
-  id: z.string(),
-  kind: z.enum(['ACTION', 'DECISION']),
-  title: z.string(),
-  description: z.string().nullable(),
-});
 export const sharedMeeting = meetingSummary.extend({
   access: z.literal('shared'),
-  results: z.array(resultSummary),
+  results: z.array(publishedItem),
 });
 export const privateMeeting = meetingSummary.extend({
   access: z.enum(['owner', 'participant']),
@@ -32,9 +26,7 @@ export const privateMeeting = meetingSummary.extend({
   source: z.enum(['ASSISTANT', 'IMPORT']),
   canReadTranscript: z.literal(true),
   canReadActivity: z.literal(true),
-  results: z.array(
-    resultSummary.extend({ reviewState: z.enum(['DRAFT', 'APPROVED', 'REJECTED']) }),
-  ),
+  results: z.array(reviewItem),
 });
 export const meetingDetail = z.discriminatedUnion('access', [sharedMeeting, privateMeeting]);
 export const transcriptSegment = z.strictObject({

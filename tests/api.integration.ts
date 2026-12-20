@@ -11,50 +11,14 @@ import {
 import { loadFixtures } from '../packages/db/src/fixtures.js';
 import { testStack } from './stack.js';
 
-function record(value: unknown): asserts value is Record<string, unknown> {
-  assert.ok(value !== null && typeof value === 'object' && !Array.isArray(value));
-}
+import { http } from './http.js';
 
 test('protected tRPC reads over HTTP against seeded PostgreSQL', async (t) => {
   const { base, db, cli } = await testStack(t);
   cli('migrate');
   cli('import');
   const fixtures = loadFixtures();
-  const forbiddenHeaders = { 'x-organization-id': 'org-trois-rivieres', 'x-role': 'ADMIN' };
-
-  async function request(
-    path: string,
-    user?: string,
-    input?: unknown,
-    error?: 'UNAUTHORIZED' | 'BAD_REQUEST' | 'FORBIDDEN' | 'NOT_FOUND',
-  ): Promise<unknown> {
-    const url = new URL('/trpc/' + path, base);
-    if (input !== undefined) url.searchParams.set('input', JSON.stringify(input));
-    const headers = new Headers(forbiddenHeaders);
-    if (user) headers.set('x-demo-user-id', user);
-    const response = await fetch(url, { headers, signal: AbortSignal.timeout(6000) });
-    assert.match(response.headers.get('cache-control') ?? '', /no-store/);
-    const body = await response.json();
-    record(body);
-    if (error) {
-      const status = { UNAUTHORIZED: 401, BAD_REQUEST: 400, FORBIDDEN: 403, NOT_FOUND: 404 }[error];
-      assert.equal(response.status, status, path);
-      assert.deepEqual(Object.keys(body), ['error']);
-      record(body.error);
-      assert.equal(body.error.message, error);
-      assert.deepEqual(body.error.data, {
-        code: error,
-        httpStatus: status,
-        requestId: response.headers.get('x-request-id'),
-      });
-      return;
-    }
-    assert.equal(response.status, 200, path);
-    assert.deepEqual(Object.keys(body), ['result']);
-    record(body.result);
-    assert.deepEqual(Object.keys(body.result), ['data']);
-    return body.result.data;
-  }
+  const request = http(base);
   const get = (id: string) => ({ meetingId: id });
   await t.test('selector is minimal and membership always comes from the server', async () => {
     const users = demoUser.array().parse(await request('demo.listUsers'));

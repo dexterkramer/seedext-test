@@ -7,9 +7,21 @@ import {
   meetingDetail,
   meetingSummary,
   transcriptSchema,
+  updateInput,
+  itemInput,
+  reviewItem,
+  revision,
+  myAction,
+  activityEvent,
+  share,
+  shareInput,
   type Viewer,
 } from '@seedext/contracts';
 import { listDemoUsers } from './auth/demo.js';
+import { DomainError } from './authorization/access.js';
+import { activity } from './audit/events.js';
+import { updateItem, myActions, revisions } from './items/service.js';
+import { listShares, changeShare } from './shares/service.js';
 import { getMeeting, getTranscript, listMeetings } from './meetings/read.js';
 import { z } from 'zod';
 
@@ -23,12 +35,46 @@ const t = initTRPC.context<{ requestId: string; db: Database; viewer: Viewer | n
     };
   },
 });
-const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+const protectedProcedure = t.procedure.use(async ({ ctx, next }) => {
   if (!ctx.viewer) throw new TRPCError({ code: 'UNAUTHORIZED' });
-  return next({ ctx: { viewer: ctx.viewer } });
+  const result = await next({ ctx: { viewer: ctx.viewer } });
+  if (!result.ok && result.error.cause instanceof DomainError) {
+    throw new TRPCError({ code: result.error.cause.code });
+  }
+  return result;
 });
 
+const shareMutation = (operation: 'grant' | 'revoke') =>
+  protectedProcedure
+    .input(shareInput)
+    .output(z.strictObject({ changed: z.boolean() }))
+    .mutation(({ ctx, input }) =>
+      changeShare(ctx.db, ctx.viewer, input.meetingId, input.recipientId, operation),
+    );
+
 export const router = t.router({
+  items: t.router({
+    update: protectedProcedure
+      .input(updateInput)
+      .output(reviewItem)
+      .mutation(({ ctx, input }) => updateItem(ctx.db, ctx.viewer, input)),
+    revisions: protectedProcedure
+      .input(itemInput)
+      .output(revision.array())
+      .query(({ ctx, input }) => revisions(ctx.db, ctx.viewer, input)),
+    myActions: protectedProcedure
+      .input(z.void())
+      .output(myAction.array())
+      .query(({ ctx }) => myActions(ctx.db, ctx.viewer)),
+  }),
+  shares: t.router({
+    list: protectedProcedure
+      .input(meetingInput)
+      .output(share.array())
+      .query(({ ctx, input }) => listShares(ctx.db, ctx.viewer, input.meetingId)),
+    grant: shareMutation('grant'),
+    revoke: shareMutation('revoke'),
+  }),
   demo: t.router({
     listUsers: t.procedure
       .input(z.void())
@@ -42,6 +88,10 @@ export const router = t.router({
       .query(({ ctx }) => ctx.viewer),
   }),
   meetings: t.router({
+    activity: protectedProcedure
+      .input(meetingInput)
+      .output(activityEvent.array())
+      .query(({ ctx, input }) => activity(ctx.db, ctx.viewer, input.meetingId)),
     list: protectedProcedure
       .input(z.void())
       .output(meetingSummary.array())

@@ -47,6 +47,8 @@ test.each([
   const row = subject('Meeting', { ...meeting, ...fields });
   expect(ability.can('read', row)).toBe(read);
   expect(ability.can('readPrivate', row)).toBe(readPrivate);
+  expect(ability.can('edit', row)).toBe(readPrivate);
+  expect(ability.can('manageShares', row)).toBe(_name === 'owner');
 });
 
 test('repository adds independent scope to the CASL query', () => {

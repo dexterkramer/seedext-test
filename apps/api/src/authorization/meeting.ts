@@ -8,7 +8,7 @@ import { accessibleBy, createPrismaAbility, type PrismaQueryOf } from '@casl/pri
 import type { Viewer } from '@seedext/contracts';
 import type { Meeting, Prisma } from '@seedext/db';
 
-type Action = 'read' | 'readPrivate';
+type Action = 'read' | 'readPrivate' | 'edit' | 'manageShares';
 type MeetingAbility = Ability<
   [Action, Meeting & ForcedSubject<'Meeting'>],
   PrismaQueryOf<Prisma.TypeMap>,
@@ -17,8 +17,8 @@ type MeetingAbility = Ability<
 
 export function meetingAbility({ id, organizationId }: Viewer) {
   const { can, build } = new AbilityBuilder<MeetingAbility>(createPrismaAbility);
-  can(['read', 'readPrivate'], 'Meeting', { organizationId, ownerId: id });
-  can(['read', 'readPrivate'], 'Meeting', {
+  can(['read', 'readPrivate', 'edit', 'manageShares'], 'Meeting', { organizationId, ownerId: id });
+  can(['read', 'readPrivate', 'edit'], 'Meeting', {
     organizationId,
     participants: { some: { userId: id, organizationId } },
   });

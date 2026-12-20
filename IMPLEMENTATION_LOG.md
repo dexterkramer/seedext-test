@@ -188,3 +188,28 @@ Shared details select approved summaries only. No M05 mutations or audit query.
   participant for u-206 and 404 for u-103. Removed isolated projects and volumes.
   No scope changes. Delivery risk remains high through M05 review, M06–M08
   asynchronous integration, M09–M10 UI and M15–M16 final gates.
+
+## M05 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+M04 approved. Added strict action/decision contracts, tenant-scoped corrections,
+review and completion, immutable revisions, owner-only shares, My actions and
+participant activity. Content edits return results to draft. Completion leaves
+approval intact. Unchanged edits and repeated grants/revocations add no history.
+My actions uses resolved IDs, excludes rejected items and requires private
+access for drafts. Assignment alone confers no rights.
+
+- Used deterministic test-only items, evidence and initial snapshots. The
+  original importer still creates no review items. No extraction, UI, broker,
+  new dependencies or schema changes.
+- Focused Vitest policy and contract checks passed 18/18. The direct HTTP
+  review suite passed 8/8 including its parent against isolated PostgreSQL.
+  Two concurrent edits yielded one 200 and one 409. An audit constraint in
+  the disposable database proved rollback of item, revision and share changes.
+- `pnpm install --frozen-lockfile` and `pnpm verify` passed typecheck, lint,
+  formatting, seven builds and 56 checks (4 fixture, 51 Vitest, 1 asset).
+  `pnpm test:integration` passed 24/24 including three parents. Zero failed
+  or skipped. The focused runs above overlap these totals.
+- Fresh `docker compose up --build --wait` verified owner grant and revocation
+  over HTTP, recipient detail 200 then 404, and two participant activity entries.
+  Removed the isolated volumes. Hosted CI was not run. Delivery risk remains
+  high through M06–M08 async integration, M09–M10 UI and M15–M16 final gates.
