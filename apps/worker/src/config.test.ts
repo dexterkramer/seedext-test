@@ -1,0 +1,40 @@
+import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import { workerConfig } from './config.js';
+
+const llm = { EXTRACTOR_MODE: 'llm', LLM_MODEL: 'test-model' };
+test('simulator defaults do not resolve or retain credentials', () => {
+  expect(workerConfig({ LLM_API_KEY_FILE: 'missing' })).toEqual({
+    EXTRACTOR_MODE: 'simulated',
+    LOG_LEVEL: 'info',
+  });
+});
+test('direct and mounted secrets are equivalent', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'seedext-m02-'));
+  const file = join(dir, 'key');
+  try {
+    writeFileSync(file, 'canary\r\n');
+    const config = workerConfig({ ...llm, LLM_API_KEY_FILE: file });
+    expect(config).toMatchObject({ ...llm, LLM_API_KEY: 'canary' });
+    expect(config).toEqual(workerConfig({ ...llm, LLM_API_KEY: 'canary' }));
+    expect(Object.isFrozen(config)).toBe(true);
+  } finally {
+    unlinkSync(file);
+    rmdirSync(dir);
+  }
+});
+
+test.each([
+  llm,
+  { ...llm, LLM_API_KEY: ' ' },
+  { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: '' },
+  { ...llm, LLM_API_KEY_FILE: 'missing-canary' },
+  { ...llm, LLM_API_KEY: 'canary', LLM_API_KEY_FILE: 'canary' },
+  { EXTRACTOR_MODE: 'canary' },
+])('rejects invalid worker settings safely %#', (env) => {
+  const parse = () => workerConfig(env);
+  expect(parse).toThrow(/Invalid settings|Cannot read|Conflicting/);
+  expect(parse).not.toThrow(/canary/);
+});

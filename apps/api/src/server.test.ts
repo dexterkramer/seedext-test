@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import { createServer } from './server.js';
+import { apiConfig } from './config.js';
 
 test('Fastify answers over loopback without exposing application routes', async () => {
-  const server = createServer();
+  const server = await createServer(apiConfig({ APP_MODE: 'demo', LOG_LEVEL: 'silent' }));
   try {
     const address = await server.listen({ host: '127.0.0.1', port: 0 });
     const response = await fetch(address + '/unknown', { signal: AbortSignal.timeout(3000) });

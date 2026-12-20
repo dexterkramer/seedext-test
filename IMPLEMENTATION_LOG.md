@@ -103,3 +103,30 @@ one-shot worker are present. No business routes, services or scope changes.
   Hosted CI and Gitleaks remain unverified. Docker Desktop's Linux engine
   was unavailable locally. Restore it before M03 integration tests.
   Delivery risk remains high through M08, M10 and M15–M16. M02 awaits approval.
+
+## M02 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+M01 approved. Added immutable Zod settings, server-only secret-file handling,
+example environments and a public-only web path. API requires explicit demo
+mode. Worker defaults to simulation and validates model/key only for llm mode.
+Added Pino events, server-generated request IDs, Helmet, a per-IP limit
+(120/minute by default), native liveness, public tRPC ping and Docker targets.
+No CORS, provider calls, business endpoints or infrastructure dependencies.
+
+- `pnpm install --frozen-lockfile` and `pnpm verify` passed. Typecheck,
+  ESLint, Prettier and six workspace builds passed. 29 checks passed, 0 failed
+  or skipped (4 M00, 24 Vitest including M01, 1 production asset scan).
+  Real loopback HTTP covered 200/400/404/429, headers, correlation and safe
+  errors. Used real temporary secret files and subprocess startup checks.
+- Started Docker Desktop. Built api, worker and static web targets. Isolated
+  containers returned live HTTP 200 and simulated worker startup without keys.
+  Checked exclusions in the API image. Pinned Gitleaks scanned the staged diff
+  with no findings. Hosted CI was not run.
+- TypeScript and Docker caught an untyped tRPC context. Added the adapter
+  type. A redaction test caught Pino copying synthetic error text into msg.
+  Removing msg produced invalid JSON, so use a fixed censor and structured
+  events. ESLint caught a missing Node process import in the asset check.
+  Made the Vite config import explicit after a loader warning.
+- Development server images retain build tools. Limits are per process.
+  No scope changes. Delivery risk remains high with M03–M08 backend work,
+  M09–M10 UI and M15–M16 hardening and clean startup ahead. M03 awaits approval.

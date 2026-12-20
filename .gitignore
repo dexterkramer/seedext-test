@@ -8,4 +8,6 @@ coverage/
 !.env.example
 !.env.test.example
 secrets/
+*.pem
+*.key
 *.log

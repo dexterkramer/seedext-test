@@ -7,15 +7,15 @@
     "node": "^24.13.0 || ^26.0.0"
   },
   "scripts": {
-    "build:contracts": "pnpm --filter @seedext/contracts build",
-    "dev:api": "pnpm build:contracts && pnpm --filter @seedext/api dev",
-    "dev:worker": "pnpm build:contracts && pnpm --filter @seedext/worker dev",
-    "dev:web": "pnpm build:contracts && pnpm --filter @seedext/web dev",
+    "build:packages": "pnpm --filter \"./packages/*\" run build",
+    "dev:api": "pnpm build:packages && pnpm --filter @seedext/api dev",
+    "dev:worker": "pnpm build:packages && pnpm --filter @seedext/worker dev",
+    "dev:web": "pnpm build:packages && pnpm --filter @seedext/web dev",
     "build": "pnpm -r run build",
-    "typecheck": "pnpm build:contracts && tsc --noEmit && tsc -p apps/web",
+    "typecheck": "pnpm build:packages && tsc --noEmit && tsc -p apps/web",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "node --test checks/m00.mjs && pnpm build:contracts && vitest run",
+    "test": "node --test checks/m00.mjs && pnpm build:packages && vitest run && node --test checks/web-assets.mjs",
     "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "devDependencies": {

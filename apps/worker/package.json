@@ -8,6 +8,9 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
+    "@seedext/config": "workspace:*",
+    "@seedext/observability": "workspace:*",
+    "zod": "^4.0.0",
     "@seedext/contracts": "workspace:*"
   }
 }

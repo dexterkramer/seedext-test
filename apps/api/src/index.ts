@@ -1,5 +1,17 @@
 import { applicationName } from '@seedext/contracts';
+import { apiConfig } from './config.js';
 import { createServer } from './server.js';
 
-const address = await createServer().listen({ host: '127.0.0.1', port: 3000 });
-console.log(`${applicationName.enum.api} listening at ${address}`);
+try {
+  const config = apiConfig(process.env);
+  const server = await createServer(config);
+  await server.listen({ host: config.API_HOST, port: config.API_PORT });
+  server.log.info({ event: 'listening', service: applicationName.enum.api, port: config.API_PORT });
+} catch (error) {
+  console.error(
+    error instanceof Error && error.message.startsWith('Invalid settings:')
+      ? error.message
+      : 'API startup failed',
+  );
+  process.exitCode = 1;
+}

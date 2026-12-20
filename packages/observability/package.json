@@ -1,0 +1,12 @@
+{
+  "name": "@seedext/observability",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "pino": "^10.0.0"
+  }
+}
