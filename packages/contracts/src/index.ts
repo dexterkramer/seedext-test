@@ -6,3 +6,4 @@ export * from './meetings.js';
 export * from './ids.js';
 export * from './items.js';
 export * from './extraction.js';
+export * from './search.js';

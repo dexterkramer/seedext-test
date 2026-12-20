@@ -32,6 +32,16 @@ To test a conflict, open the same item for editing in two tabs as Hugo and Inès
 
 Only the selected public demo ID is remembered in tab session storage. Anyone can switch identities. Use synthetic data only.
 
+## Search meetings
+
+Open **Search** as `u-101`. Choose **Transcript**, select the bilingual meeting (`m-006`) and try `the` and `nous` separately. Select a match to open its meeting. Switch to **Actions and decisions** to filter by meeting, meeting date (inclusive Paris dates), type, review state, action status or internal assignee. Text is optional for items. Try a word from an approved title as a recipient, then repeat after revocation.
+
+`search.items` and `search.transcripts` return ranked pages, highlights and totals within current access. Only owners and participants can search transcripts. Shares expose approved items only. Structured filters live in the page URL. Search terms stay out of navigation history and clear on leaving the page. The tRPC GET request includes the terms, so avoid logging request URLs.
+
+PostgreSQL GIN expression indexes track changes automatically. The `simple` configuration matches all entered words case-insensitively, retaining French and English stop words. Accents and inflections matter. Run `pnpm test:search` with Docker for isolated HTTP, PostgreSQL and evidence checks.
+
+The read-only evidence functions are internal. Each binding checks private access and allows three calls, up to five segments per call and 2,048 serialized UTF-8 bytes cumulatively as a conservative token estimate. Duplicate and oversized results are omitted. These limits are in memory. The simulator still processes every turn with retrieval disabled.
+
 ## Try the meeting API
 
 This local demo lets anyone select a synthetic identity with the `x-demo-user-id` header. Keep it on localhost. The API resolves organization and role from PostgreSQL on each request. Admins have no automatic meeting access.

@@ -56,10 +56,10 @@ export async function createServer(config: ApiConfig, logger = createLogger(conf
     trpcOptions: {
       router,
       allowBatching: false,
-      createContext: async ({ req }: CreateFastifyContextOptions) => ({
+      createContext: ({ req }: CreateFastifyContextOptions) => ({
         requestId: req.id,
         db,
-        viewer: await resolveViewer(db, req.headers['x-demo-user-id']),
+        resolveViewer: () => resolveViewer(db, req.headers['x-demo-user-id']),
       }),
     },
   });

@@ -1,3 +1,5 @@
+import { SearchService } from './search/service.js';
+import { itemSearch, itemPage, transcriptSearch, transcriptPage } from '@seedext/contracts';
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { Database } from '@seedext/db';
 import {
@@ -30,19 +32,27 @@ import { listShares, changeShare } from './shares/service.js';
 import { colleagues, getMeeting, getTranscript, listMeetings } from './meetings/read.js';
 import { z } from 'zod';
 
-const t = initTRPC.context<{ requestId: string; db: Database; viewer: Viewer | null }>().create({
-  isDev: false,
-  errorFormatter({ shape, ctx }) {
-    return {
-      code: shape.code,
-      message: shape.data.code,
-      data: { code: shape.data.code, httpStatus: shape.data.httpStatus, requestId: ctx?.requestId },
-    };
-  },
-});
+const t = initTRPC
+  .context<{ requestId: string; db: Database; resolveViewer: () => Promise<Viewer | null> }>()
+  .create({
+    isDev: false,
+    errorFormatter({ shape, ctx }) {
+      return {
+        code: shape.code,
+        message: shape.data.code,
+        data: {
+          code: shape.data.code,
+          httpStatus: shape.data.httpStatus,
+          requestId: ctx?.requestId,
+        },
+      };
+    },
+  });
 const protectedProcedure = t.procedure.use(async ({ ctx, next }) => {
-  if (!ctx.viewer) throw new TRPCError({ code: 'UNAUTHORIZED' });
-  const result = await next({ ctx: { viewer: ctx.viewer } });
+  // Keep request context available for safe errors even if identity lookup fails.
+  const viewer = await ctx.resolveViewer();
+  if (!viewer) throw new TRPCError({ code: 'UNAUTHORIZED' });
+  const result = await next({ ctx: { viewer } });
   if (!result.ok && result.error.cause instanceof DomainError) {
     throw new TRPCError({ code: result.error.cause.code });
   }
@@ -58,6 +68,16 @@ const shareMutation = (operation: 'grant' | 'revoke') =>
     );
 
 export const router = t.router({
+  search: t.router({
+    items: protectedProcedure
+      .input(itemSearch)
+      .output(itemPage)
+      .query(({ ctx, input }) => new SearchService(ctx.db, ctx.viewer).items(input)),
+    transcripts: protectedProcedure
+      .input(transcriptSearch)
+      .output(transcriptPage)
+      .query(({ ctx, input }) => new SearchService(ctx.db, ctx.viewer).transcripts(input)),
+  }),
   extraction: t.router({
     request: protectedProcedure
       .input(meetingInput)

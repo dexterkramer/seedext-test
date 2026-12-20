@@ -104,6 +104,27 @@
     "reload": "Discard and reload",
     "error": "Unable to save. Check your connection and try again."
   },
+  "search": {
+    "heading": "Search",
+    "items": "Actions and decisions",
+    "terms": "Search terms",
+    "hint": "Search titles and descriptions",
+    "prompt": "Enter words from the transcript",
+    "meeting": "Meeting",
+    "kind": "Type",
+    "status": "Action status",
+    "review": "Review",
+    "from": "From",
+    "to": "Through",
+    "all": "All",
+    "empty": "No matches",
+    "invalid": "Check your filters and date range.",
+    "error": "Search unavailable.",
+    "total": "Matches",
+    "previous": "Previous",
+    "next": "Next",
+    "target": "Search in"
+  },
   "events": {
     "EXTRACTION_REQUESTED": "Extraction requested",
     "EXTRACTION_RETRIED": "Extraction retried",

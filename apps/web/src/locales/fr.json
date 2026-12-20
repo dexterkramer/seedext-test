@@ -104,6 +104,27 @@
     "reload": "Abandonner et recharger",
     "error": "Échec de l’enregistrement. Vérifiez votre connexion et réessayez."
   },
+  "search": {
+    "heading": "Rechercher",
+    "items": "Actions et décisions",
+    "terms": "Termes à rechercher",
+    "hint": "Rechercher dans les titres et descriptions",
+    "prompt": "Saisissez des mots de la transcription",
+    "meeting": "Réunion",
+    "kind": "Type",
+    "status": "État de l’action",
+    "review": "Validation",
+    "from": "Du",
+    "to": "Au",
+    "all": "Tous",
+    "empty": "Aucun résultat",
+    "invalid": "Vérifiez les filtres et les dates.",
+    "error": "Recherche indisponible.",
+    "total": "Résultats",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "target": "Rechercher dans"
+  },
   "events": {
     "EXTRACTION_REQUESTED": "Extraction demandée",
     "EXTRACTION_RETRIED": "Extraction relancée",

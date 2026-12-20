@@ -99,6 +99,15 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await expect(page.locator('blockquote, .turn')).toHaveCount(0);
   for (const label of ['Activity', 'Share', 'Edit', 'Source evidence', 'Start extraction'])
     await expect(button(page, label)).toHaveCount(0);
+  await page.getByRole('link', { name: 'Search' }).click();
+  await page.getByRole('combobox', { name: 'Meeting', exact: true }).selectOption('m-001');
+  await page.getByRole('combobox', { name: 'Action status', exact: true }).selectOption('DONE');
+  await page.getByRole('searchbox').fill('agenda');
+  await expect(page.locator('mark').first()).toHaveText('agenda');
+  await expect(page.getByText('Matches · 1')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Search in', exact: true }).selectOption('transcripts');
+  await page.getByRole('searchbox').fill('le');
+  await expect(page.getByText('No matches')).toBeVisible();
   await choose(page, 'u-102');
   await openWeek(page);
   await button(page, 'Share').click();
@@ -109,6 +118,9 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
     .click();
   await expect(button(page, 'Revoke access')).toHaveCount(1);
   await choose(page, 'u-106');
+  await page.getByRole('link', { name: 'Search' }).click();
+  await page.getByRole('searchbox').fill('agenda');
+  await expect(page.getByText('No matches')).toBeVisible();
   await page.goto(base + '/reunions/m-001');
   await expect(page.getByText('Meeting unavailable')).toBeVisible();
   await choose(page, 'u-103');

@@ -11,6 +11,6 @@ export function database(url: string) {
   return new PrismaClient({ adapter, errorFormat: 'minimal' });
 }
 export type Database = ReturnType<typeof database>;
-export type { Meeting, Prisma } from './generated/client.js';
+export { type Meeting, Prisma } from './generated/client.js';
 export * from './outbox.js';
 export * from './budget.js';

@@ -420,3 +420,30 @@ access for drafts. Assignment alone confers no rights.
   quality claims. An individual turn too large to fit fails intact. Hosted
   CI was not run. Delivery risk remains high through M12–M14 and the final
   M15–M16 gates. No approved scope changes.
+
+## M12 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- Added GIN expression indexes and parameterized tRPC search. CASL scopes
+  meetings and SQL rechecks current grants before counting and ranking.
+  French and English UI filters use Paris dates and cancellable Lodash
+  debounce. PostgreSQL `simple` retains both languages' stop words.
+  Accents and inflections matter.
+- Bound read-only evidence tools to private meeting access. Per binding,
+  allow three calls, five segments per call and 2,048 serialized bytes
+  total as a conservative estimate. No persistent model budget or live
+  provider added. Full simulator coverage remains independent of retrieval.
+- `pnpm install --frozen-lockfile` and `pnpm data:inspect` passed. The first
+  `pnpm test:search` exposed a missing request ID during a database outage.
+  Resolving identity inside protected middleware kept the request context
+  available. All 6 checks passed on rerun. Formatted three test edits
+  flagged by lint. `pnpm verify` passed 4 fixture checks, 81 Vitest tests,
+  1 web asset check, types, lint, formatting and 7 builds. Vite still
+  warns about bundle size.
+- `pnpm test:integration` passed 67 Node checks and 1 French live React
+  test over HTTP, PostgreSQL, RabbitMQ and Temporal. My first Playwright
+  locator timed out on the meeting selector. Using exact combobox names
+  fixed the test. `pnpm test:e2e` passed 1 Chrome journey on a fresh
+  Compose stack, including approved-only search and revocation. No final
+  failures or skips. Hosted CI was not run.
+- No scope changes. Delivery risk remains high with M13–M14 and the
+  M15–M16 hardening and submission gates still ahead.

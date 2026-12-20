@@ -79,6 +79,25 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   await decision.findByText(/Rejeté/);
   expect(requests.filter((path) => path === '/trpc/extraction.request')).toHaveLength(1);
   expect(requests.filter((path) => path === '/trpc/extraction.retry')).toHaveLength(1);
+  select('u-101');
+  fireEvent.click(await screen.findByRole('link', { name: 'Rechercher' }));
+  fireEvent.change(screen.getByLabelText('Rechercher dans'), { target: { value: 'transcripts' } });
+  await waitFor(() =>
+    expect(screen.getByLabelText('Réunion').querySelector('[value="m-006"]')).toBeTruthy(),
+  );
+  fireEvent.change(screen.getByLabelText('Réunion'), { target: { value: 'm-006' } });
+  for (const word of ['the', 'nous']) {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: word } });
+    await waitFor(
+      () =>
+        expect(
+          [...document.querySelectorAll('mark')].some(
+            (mark) => mark.textContent?.toLowerCase() === word,
+          ),
+        ).toBe(true),
+      { timeout: 4000 },
+    );
+  }
   select('u-201');
   await waitFor(() => expect(screen.queryByRole('link', { name: /semaine 1/i })).toBeNull());
   expect(screen.queryByText(/Brouillon/)).toBeNull();

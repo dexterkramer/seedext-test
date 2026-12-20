@@ -157,3 +157,21 @@ test('validates external assignments and clears private forms on a viewer change
   fireEvent.click(await screen.findByText('Edit'));
   expect((await screen.findByLabelText<HTMLInputElement>('Title')).value).toBe('Check delivery');
 });
+
+test('switching identities cancels pending search terms before dispatch', async () => {
+  const paths = mount((path) => (path === 'meetings.list' ? [] : { rows: [], total: 0 }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Search' }));
+  await screen.findByText('No matches');
+  vi.useFakeTimers();
+  try {
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'confidential' } });
+    fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-102' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(paths.filter((path) => path === 'search.items')).toHaveLength(1);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

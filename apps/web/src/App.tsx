@@ -8,7 +8,8 @@ import { useViewer } from './viewer';
 import { LoadError, Skeleton } from './components/ui';
 import { Meeting } from './Meeting';
 import { DirectoryContext, MyActions } from './Collaboration';
-import { ListChecks } from 'lucide-react';
+import { SearchPage } from './Search';
+import { Search, ListChecks } from 'lucide-react';
 import { dateLabel } from './dates';
 
 function Directory() {
@@ -70,6 +71,7 @@ function Directory() {
         <DirectoryContext.Provider value={users.data ?? []}>
           <Session key={viewer.id} userId={viewer.id}>
             <Routes>
+              <Route path="/search" element={<SearchPage />} />
               <Route path="/actions" element={<MyActions />} />
               <Route path="/" element={<Workspace />} />
               <Route path="/reunions/:meetingId" element={<Workspace />} />
@@ -104,6 +106,10 @@ function Workspace() {
   return (
     <div className={'workspace ' + (meetingId ? 'has-selection' : '')}>
       <aside>
+        <Link className="compact mb-2 w-full justify-center" to="/search">
+          <Search />
+          {t.search.heading}
+        </Link>
         <Link className="compact mb-6 w-full justify-center" to="/actions">
           <ListChecks />
           {t.team.mine}
