@@ -310,3 +310,35 @@ access for drafts. Assignment alone confers no rights.
 - Prolonged database downtime during failure reporting may require manual
   reconciliation. Delivery risk remains high for the M09–M10 simulator UI
   and M15–M16 hardening and submission gates. No scope changes approved.
+
+## M09 — 2026-12-20 — Gate passed, awaiting human acceptance
+
+- French React Router workspace with local Tailwind/shadcn-style primitives,
+  Lucide and Sonner. Typed tRPC/TanStack Query owns lists, private transcripts,
+  results and active-run polling. Per-viewer providers abort requests and
+  clear caches on switch. Zustand tracks the public demo ID only. Session
+  storage retains that ID for reloads. Vite proxies the default API port.
+- Approved jsdom for tests only. Initial type checks exposed missing Node
+  declarations for the router type and a Vitest context declaration outside
+  the root project. Fixed both. Two initial web tests failed on duplicate
+  error UI and an unavailable Node storage global. Consolidated the error
+  state and checked abort, late responses and session storage directly.
+  Lint caught a nonbreaking space in progress text, now styled with CSS.
+- Manual browser checks against Vite and an isolated simulator stack covered
+  desktop and mobile navigation, bilingual content, failure, retry, reload,
+  drafts, navigation during extraction and recipient isolation.
+- Two integration runs failed before extraction assertions. Reproduced
+  RabbitMQ's cookie permission error on a new volume. The health CLI ran
+  as root and could create the file before the broker. The probe now waits
+  for a nonempty cookie and runs as rabbitmq. Two isolated Compose cold
+  starts and service-account readability checks passed. Added a permanent
+  regression check. No demo volumes were touched.
+- `pnpm install --frozen-lockfile`, `pnpm data:inspect` and `pnpm verify`
+  passed (4 fixture checks, 69 Vitest, 1 asset check, types, lint, formatting
+  and 7 builds). Vite warned about dependency-level client directives.
+- `pnpm test:web` passed. Final `pnpm test:integration` passed 51 Node
+  tests and 1 live React test (includes the focused test) over real HTTP,
+  PostgreSQL, RabbitMQ and Temporal. Zero final failures or skips.
+- Hosted CI was not run. Delivery risk remains high through M10 review,
+  sharing, Compose web startup and Playwright, then M15–M16 hardening and
+  submission. No scope changes.

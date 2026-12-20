@@ -24,6 +24,18 @@ async function eventually(condition: () => Promise<boolean>) {
 
 test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
   const { compose, db, cli, base, url } = await testStack(t, 'messaging');
+  await t.test('fresh broker volume has a cookie readable by the service account', () => {
+    compose(
+      'exec',
+      '-T',
+      '--user',
+      'rabbitmq',
+      'rabbitmq',
+      'test',
+      '-r',
+      '/var/lib/rabbitmq/.erlang.cookie',
+    );
+  });
   cli('migrate');
   cli('import');
   function endpoint() {

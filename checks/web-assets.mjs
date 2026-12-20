@@ -15,6 +15,8 @@ test('production web assets exclude private variables and source maps', () => {
       VITE_API_PATH: '/trpc',
       LLM_API_KEY: marker,
       DATABASE_URL: marker,
+      RABBITMQ_URL: marker,
+      TEMPORAL_ADDRESS: marker,
       VITE_UNUSED: marker,
     },
   });
@@ -26,5 +28,11 @@ test('production web assets exclude private variables and source maps', () => {
     assert.ok(!file.name.endsWith('.map'));
     const bytes = readFileSync(file.parentPath + '/' + file.name);
     assert.ok(!bytes.includes(marker) && !bytes.includes('sourceMappingURL=data:'));
+    for (const serverOnly of ['PrismaClient', '@prisma/client', 'DATABASE_URL', '@temporalio/']) {
+      assert.ok(
+        !bytes.includes(serverOnly),
+        'Server dependency or configuration in browser bundle',
+      );
+    }
   }
 });

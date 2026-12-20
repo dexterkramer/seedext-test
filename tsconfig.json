@@ -15,6 +15,8 @@
     "apps/worker/src",
     "apps/worker/test",
     "apps/web/vite.config.ts",
+    "apps/web/test/env.d.ts",
+    "vitest.web.config.ts",
     "packages/*/src",
     "tests"
   ]

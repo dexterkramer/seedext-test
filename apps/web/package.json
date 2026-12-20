@@ -8,12 +8,23 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "zod": "^4.0.0",
     "@seedext/contracts": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.9",
+    "@trpc/client": "11.37.2",
+    "@trpc/tanstack-react-query": "11.37.2",
+    "lucide-react": "^1.94.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-router": "^8.5.5",
+    "sonner": "^2.0.8",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.0.0",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "vite": "^8.0.0"

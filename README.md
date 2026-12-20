@@ -1,6 +1,6 @@
 # Seedext
 
-M08 runs the meeting API, PostgreSQL 17, RabbitMQ 4 and a Temporal worker for asynchronous simulated extraction. Meetings start with empty results. The web scaffold remains standalone.
+M09 adds a French meeting workspace to the meeting API, PostgreSQL 17, RabbitMQ 4 and Temporal worker. Meetings start with empty results. The simulator requires no model credentials.
 
 ## Start the local demo
 
@@ -15,6 +15,21 @@ Compose starts PostgreSQL, RabbitMQ and Temporal on its internal network. A one-
 Inspect the import summary with `docker compose logs init`. Stop with `docker compose down` to retain the named volumes. Restarting preserves edits and revocations. Each new meeting and its initial relationships are created once in the import transaction. Existing meetings are skipped after tenant and transcript hash checks, so the importer does not repair missing relationships.
 
 Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial shares. The report counts input grants separately from newly created meetings. It rejects the cross-organization declaration from `m-010` to `u-103` and keeps `u-201`. Segment IDs are one-based within a meeting (`s1`, `s2`, …). Only unique participant names resolve. Anonymous labels stay unassigned.
+
+## Try the workspace
+
+Leave Compose running on its default API port. In a second terminal at the repository root, use Node.js 26 and pnpm 11.25.0.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev:web
+```
+
+Open the local URL printed by Vite (normally http://localhost:5173). Select `u-102` in the top right and open the week 1 meeting (`m-001`). Choose **Lancer l’extraction**, visit another meeting, then return or reload. The workspace reads progress and results from the API. With the failure simulator enabled, choose **Relancer l’extraction** after the first failure.
+
+Switch to `u-101` and reopen the same meeting. This viewer has read-only access to approved results. The transcript and drafts stay private. The tab remembers only the selected public demo ID in session storage. Anyone can switch demo identities. Use synthetic data only.
+
+The web server currently runs separately from Compose. Editing, approval, sharing controls and integrated web startup are planned for M10.
 
 ## Try the meeting API
 
@@ -84,7 +99,7 @@ pnpm test:integration
 
 `pnpm verify` runs type checking, lint, formatting, unit and HTTP tests, the production asset scan and builds. `pnpm data:inspect` validates the original checksum and fixture relationships without a database. `pnpm test:integration` requires Docker and creates a separate Compose project, PostgreSQL volume and ephemeral loopback port per suite. It tests migrations, ingestion, integrity, rollback, readiness and authorized HTTP reads, then removes only the test resources.
 
-For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL.
+For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL. `pnpm test:web` runs the live React test included in `pnpm test:integration`. It uses jsdom and real HTTP, PostgreSQL, RabbitMQ, Temporal and a simulator worker in an isolated test stack. Component tests in `pnpm verify` cover delayed responses during viewer changes, empty lists and offline recovery.
 
 ## Verify messaging
 
@@ -106,11 +121,11 @@ For a separate local PostgreSQL database set `DATABASE_URL` or `DATABASE_URL_FIL
 
 Set `APP_MODE=demo` explicitly before starting the API, even for a production build. Use `$env:APP_MODE = 'demo'` in PowerShell or `export APP_MODE=demo` in a POSIX shell. See `.env.example` and `.env.test.example` for process settings. The server does not load files automatically. Tests inject their own settings and use ephemeral HTTP ports.
 
-| Command           | Expected result                                              |
-| ----------------- | ------------------------------------------------------------ |
-| `pnpm dev:web`    | Vite serves a minimal React page at the local URL it prints. |
-| `pnpm dev:api`    | Fastify listens on `127.0.0.1:3000` by default.              |
-| `pnpm dev:worker` | Runs the dispatcher, workflow starter and Temporal worker.   |
+| Command           | Expected result                                            |
+| ----------------- | ---------------------------------------------------------- |
+| `pnpm dev:web`    | Vite serves the workspace and proxies tRPC to the API.     |
+| `pnpm dev:api`    | Fastify listens on `127.0.0.1:3000` by default.            |
+| `pnpm dev:worker` | Runs the dispatcher, workflow starter and Temporal worker. |
 
 The worker needs the migrated database setting and a separate RabbitMQ instance via `RABBITMQ_URL` or `RABBITMQ_URL_FILE`. Set `TEMPORAL_ADDRESS` (host:port), `TEMPORAL_NAMESPACE` and `TEMPORAL_TASK_QUEUE` for a reachable Temporal instance. Compose keeps the broker and Temporal ports internal. Use separate terminals for each process. Stop them with Ctrl+C. Each command builds shared packages first. Restart after editing shared code.
 
@@ -120,7 +135,7 @@ Try these public diagnostics in a browser.
 - [Readiness](http://127.0.0.1:3000/health/ready) checks the organization table through Prisma and returns 503 when unavailable.
 - [tRPC ping](http://127.0.0.1:3000/trpc/ping?input=%7B%22message%22%3A%22ping%22%7D) returns `pong` and the server-generated `x-request-id`.
 
-The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. The page does not call the API yet.
+The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to `http://127.0.0.1:3000`.
 
 The worker defaults to `EXTRACTOR_MODE=simulated`. The `llm` setting validates `LLM_MODEL` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE` (a runtime-mounted file). No provider calls are implemented. Keep secret files outside the repository.
 

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import type { TestContext } from 'node:test';
 import { apiConfig } from '../apps/api/src/config.js';
 import { createServer } from '../apps/api/src/server.js';
 import { database } from '../packages/db/dist/index.js';
 
-export function isolatedCompose(t: TestContext, profile?: 'messaging' | 'temporal') {
+type Cleanup = { after: (callback: () => void | Promise<void>) => void };
+export function isolatedCompose(t: Cleanup, profile?: 'messaging' | 'temporal') {
   const project = 'seedext-test-' + randomUUID();
   function compose(...args: string[]) {
     return execFileSync(
@@ -33,7 +33,7 @@ export function isolatedCompose(t: TestContext, profile?: 'messaging' | 'tempora
   return compose;
 }
 
-export async function testStack(t: TestContext, profile?: 'messaging') {
+export async function testStack(t: Cleanup, profile?: 'messaging') {
   const compose = isolatedCompose(t, profile);
   const address = compose('port', 'postgres', '5432');
   assert.match(address, /^127\.0\.0\.1:\d+$/);

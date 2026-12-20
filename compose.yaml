@@ -20,7 +20,10 @@ services:
     volumes:
       - rabbitdata:/var/lib/rabbitmq
     healthcheck:
-      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_port_connectivity']
+      # Let the broker create its cookie before the CLI can create one as root.
+      test:
+        - CMD-SHELL
+        - test -s /var/lib/rabbitmq/.erlang.cookie && exec su-exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
       interval: 5s
       timeout: 8s
       retries: 20

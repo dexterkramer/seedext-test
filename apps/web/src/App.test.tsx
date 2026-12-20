@@ -1,9 +1,97 @@
-import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, expect, test, vi } from 'vitest';
 import { App } from './App';
+import { useViewer } from './viewer';
 
-test('renders the web shell with the shared application name', () => {
-  const html = renderToStaticMarkup(<App />);
-  expect(html).toContain('<h1>Seedext</h1>');
-  expect(html).toContain('Meeting review web app');
+const directory = [
+  { id: 'u-101', name: 'Alice' },
+  { id: 'u-102', name: 'Bob' },
+];
+const summary = { id: 'm-001', title: 'Réunion privée', startedAt: '2026-10-01T10:00:00Z' };
+const other = { ...summary, id: 'm-002', title: 'Autre réunion' };
+const detail = {
+  ...summary,
+  access: 'owner',
+  durationMinutes: 10,
+  language: 'fr',
+  source: 'IMPORT',
+  results: [],
+};
+
+function mount(reply: (path: string, viewer: string | null, signal: AbortSignal) => unknown) {
+  const paths: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const path = new URL(url, location.href).pathname.split('/').pop()!;
+    const viewer = new Headers(init.headers).get('x-demo-user-id');
+    paths.push(path);
+    const data = path === 'demo.listUsers' ? directory : await reply(path, viewer, init.signal!);
+    return Response.json({ result: { data } });
+  });
+  render(
+    <MemoryRouter>
+      <App />
+    </MemoryRouter>,
+  );
+  return paths;
+}
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  useViewer.setState({ id: undefined });
+  sessionStorage.clear();
+});
+
+test('renders the Seedext workspace, handles an empty list and keeps navigation scoped', async () => {
+  mount((path) => (path === 'meetings.list' ? [] : null));
+  expect(screen.getByText('Seedext')).toBeTruthy();
+  expect(await screen.findByText('Aucune réunion accessible.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Lancer l’extraction' })).toBeNull();
+});
+
+test('switch aborts the old transcript and clears private content even on a late response', async () => {
+  let finish!: (data: unknown) => void;
+  let pending: AbortSignal | undefined;
+  const paths = mount((path, id, signal) => {
+    if (path === 'meetings.list') return id === 'u-101' ? [summary] : [other];
+    if (path === 'meetings.get')
+      return id === 'u-101' ? detail : { ...other, access: 'shared', results: [] };
+    if (path === 'meetings.transcript') {
+      pending = signal;
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    }
+    return null;
+  });
+  await screen.findByRole('button', { name: 'Lancer l’extraction' });
+  expect(pending?.aborted).toBe(false);
+  fireEvent.change(screen.getByLabelText('Utilisateur de démonstration'), {
+    target: { value: 'u-102' },
+  });
+  await screen.findByText('Lecture seule');
+  expect(pending?.aborted).toBe(true);
+  await act(async () => {
+    finish({ segments: [{ id: 's1', speaker: 'Private', text: 'Sensitive', start: 0 }] });
+  });
+  expect(screen.queryByText('Sensitive')).toBeNull();
+  expect(screen.queryByText('Propriétaire')).toBeNull();
+  expect(screen.queryAllByText(summary.title)).toHaveLength(0);
+  expect(paths.filter((path) => path === 'extraction.status')).toHaveLength(1);
+  expect(paths.filter((path) => path === 'meetings.transcript')).toHaveLength(1);
+  expect(Object.values(sessionStorage)).toEqual(['u-102']);
+});
+
+test('shows a recoverable error without leaking transport details', async () => {
+  let offline = true;
+  mount(() => {
+    if (offline) throw new Error('private-canary');
+    return [];
+  });
+  await screen.findByRole('alert');
+  expect(document.body.textContent).not.toContain('private-canary');
+  offline = false;
+  fireEvent.click(screen.getAllByRole('button', { name: 'Réessayer' })[0]!);
+  await screen.findByText('Aucune réunion accessible.');
 });
