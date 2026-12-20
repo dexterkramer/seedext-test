@@ -1,6 +1,6 @@
 # Implementation journal
 
-## M00 — 2026-12-20 — Blocked on Git index access
+## M00 — 2026-12-20 — Checks passed, commit pending
 
 The existing seedext-test repository started clean on main at f873d81 with
 origin/main reported gone. Reviewed AGENTS.md, ARCHITECTURE.md, IMPLEMENTATION_PLAN.md,
@@ -46,3 +46,19 @@ No application scaffolding, installation, import or services.
   exposure is resolved. No push. M01 awaits the index fix and M00 acceptance.
   Delivery risk is high given the M08 backend, M10 browser journey and M15–M16
   hardening and clean-start gates still ahead. No scope changes approved.
+
+### Recheck after local repository reinitialization
+
+The user reinitialized main. The previous email exposure is resolved in this
+local repository. No refs or remotes were present. The private file remains
+unchanged locally, ignored by Git and absent from the 23 staged paths and
+local object database. No external repository was checked.
+
+- `node --test checks/m00.mjs` on the real index passed all 4 tests, 0 failed,
+  0 skipped. The dataset checksum matches the original.
+- Reviewed `git diff --cached --stat` and screened staged files for common
+  key patterns and correspondence markers. No matches. The staged whitespace
+  check flagged two Markdown line breaks in the plan. Removed them while
+  replacing the stale planning status with a reference to this journal.
+- `git add -- .gitignore` still failed creating .git/index.lock. The workspace
+  cannot stage the updated plan and journal or commit. M01 remains on hold.

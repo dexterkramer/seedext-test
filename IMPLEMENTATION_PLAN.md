@@ -1,7 +1,9 @@
 # Seedext — Sequential Implementation Plan
 
-**Deadline:** Monday, 21 December 2026, 12:00 noon (Europe/Paris).  
-**Status:** planning; no implementation milestone is complete yet. The dataset has been inspected manually, and the design is documented in `ARCHITECTURE.md`.  
+**Deadline:** Monday, 21 December 2026, 12:00 noon (Europe/Paris).
+
+**Status:** See `IMPLEMENTATION_LOG.md` for current milestone results and `ARCHITECTURE.md` for the agreed design.
+
 **Method:** one focused, standalone increment at a time. The exercise suggests 4–6 hours of work; the actual deadline has more room, but prioritization and a finished vertical slice remain essential.
 
 ## Working agreement
