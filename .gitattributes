@@ -1,0 +1,2 @@
+# Keep the supplied fixture bytes identical across Git checkout settings.
+seedext-exercice-data/** -text

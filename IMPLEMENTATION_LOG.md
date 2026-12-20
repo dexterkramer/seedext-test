@@ -1,0 +1,48 @@
+# Implementation journal
+
+## M00 — 2026-12-20 — Blocked on Git index access
+
+The existing seedext-test repository started clean on main at f873d81 with
+origin/main reported gone. Reviewed AGENTS.md, ARCHITECTURE.md, IMPLEMENTATION_PLAN.md,
+the local recruiter instructions and seedext-exercice-data/README.md. Follow one
+approved milestone at a time, verify before committing and wait for human review.
+No application scaffolding, installation, import or services.
+
+### Input baseline
+
+- 2 organizations, 22 single-organization users (3 admins), 12 meetings,
+  44 internal attendances including every owner. Five meeting-scoped external
+  records across m-004, m-006 and m-009 confer no account access.
+- 11 share declarations. Only m-010 to u-103 crosses organizations.
+  At import reject and report it, retain u-201 and the other nine valid grants.
+  Same-organization approved-results access is a product decision. No admin bypass.
+- 12 JSON transcripts (255,441 bytes), 1,435 ordered turns, 164 declared minutes,
+  17,584 whitespace-delimited words. Each meeting_id matches its file. Turn
+  start/end values are seconds. Declared durations need not equal final timestamps.
+- m-004 accounts for 125 minutes, 1,142 turns and 13,354 words. The other
+  meetings last 2–4 minutes. m-006 uses the string `fr,en` with both language
+  markers. The imported m-012 has one participant and three anonymous labels.
+  Preserve labels without inferring identity. No dataset contradiction found.
+
+### Checks and risks
+
+- Git status, log, ls-files, ls-tree and hash-object --no-filters confirmed
+  all 16 supplied files matched the initial tree. Git diff against HEAD for
+  seedext-exercice-data was empty. Added a -text rule to avoid checkout conversion.
+- Node 26.13.0 and Git only. The three fixture checks passed in isolation.
+  SHA-256 covers sorted relative paths and raw bytes, each followed by NUL.
+  Recheck before M03 import. The initial rg lookup failed, so I used Select-String.
+- The initial commit already tracked the private file. The user chose to keep
+  main and defer history cleanup. Added a root ignore rule, verified with
+  `git check-ignore -v --no-index RECRUITMENT_EMAIL.md`. The attempted
+  `git rm --cached -- RECRUITMENT_EMAIL.md` failed creating .git/index.lock
+  (permission denied). The local bytes are unchanged. The index still lists it.
+- `node --test checks/m00.mjs` on the real index had 3 passes, 1 failure
+  (private file exclusion), 0 skips. Rehearsed with a temporary GIT_INDEX_FILE,
+  `git read-tree HEAD` and the same cached removal. Only the private path was
+  removed there and all 4 checks passed, 0 skipped. The temporary index was
+  discarded. This does not pass the actual repository gate.
+- Do not submit this repository or its .git directory until the historical
+  exposure is resolved. No push. M01 awaits the index fix and M00 acceptance.
+  Delivery risk is high given the M08 backend, M10 browser journey and M15–M16
+  hardening and clean-start gates still ahead. No scope changes approved.
