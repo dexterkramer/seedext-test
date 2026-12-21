@@ -16,6 +16,7 @@ import {
   meetingDetail,
   meetingSummary,
   transcriptSchema,
+  createInput,
   updateInput,
   itemInput,
   reviewItem,
@@ -31,7 +32,7 @@ import { DomainError } from './authorization/access.js';
 import { activity } from './audit/events.js';
 import { getExtractionDetails } from './extraction/details.js';
 import { requestExtraction, extractionStatus } from './extraction/service.js';
-import { updateItem, myActions, revisions } from './items/service.js';
+import { createItem, updateItem, myActions, revisions } from './items/service.js';
 import { listShares, changeShare } from './shares/service.js';
 import { colleagues, getMeeting, getTranscript, listMeetings } from './meetings/read.js';
 import { z } from 'zod';
@@ -140,6 +141,10 @@ export const router = t.router({
       ),
   }),
   items: t.router({
+    create: protectedProcedure
+      .input(createInput)
+      .output(reviewItem)
+      .mutation(({ ctx, input }) => createItem(ctx.db, ctx.viewer, input)),
     update: protectedProcedure
       .input(updateInput)
       .output(reviewItem)

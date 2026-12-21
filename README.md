@@ -42,6 +42,14 @@ Start with a fresh simulator project. The browser selects French or English auto
 
 Only the selected public demo ID is remembered in tab session storage. Anyone can switch identities. Use synthetic data only.
 
+## Recover a missed action or decision
+
+As an owner or participant, open a meeting and choose **Add action** or **Add decision**. You can do this before extraction, while it runs, or after it finishes. To cite a passage, expand **Use as source** under a transcript turn and choose the item type there. The link stays private. Write a title and optional description in your own words. For an action, you can also set an assignee and due date.
+
+Choose **Save draft**. Reviewers see **Added manually** and can verify the source, edit, approve or reject the draft. Only approved content reaches shared recipients. Assignment alone grants no access. Saving a draft makes no model call. Later extraction leaves manual work intact and may suggest a duplicate, which reviewers can reject.
+
+Try this with Camille Roussel on `m-006`. Use the fifth turn as the source for an action about sending the team's contribution on Friday. Reload and check **Source evidence**. The simulator misses that commitment.
+
 ## Simulator baseline
 
 The simulator matches a small set of French phrases. These [regression expectations](apps/worker/test/baseline.json) describe a fresh extraction. They do not measure live model accuracy. A completed run can be reused.

@@ -4,6 +4,7 @@ import { meetingWhere } from '../authorization/meeting.js';
 import { requireMeeting } from '../authorization/access.js';
 
 type Event =
+  | { eventType: 'ITEM_CREATED'; targetType: 'ITEM'; targetId: string; metadata: { version: 1 } }
   | {
       eventType: 'EXTRACTION_REQUESTED' | 'EXTRACTION_RETRIED';
       targetType: 'RUN';

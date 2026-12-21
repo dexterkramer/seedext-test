@@ -687,3 +687,26 @@ access for drafts. Assignment alone confers no rights.
   checks in `pnpm test:operations` and the Chrome journey in `pnpm test:e2e`
   passed. No final failures or skips. Vite still warns about bundle size.
   No live inference, hosted CI, deployment or new submission archive.
+
+## Post-submission — Manual action and decision creation (verified locally)
+
+- Separate branch `codex/manual-item-creation` from the submitted `c759d3d`.
+  Earlier review tests assumed an item already existed. The missed commitments
+  in `m-004` and `m-006` exposed that gap. Owners and participants can now
+  create a draft independently or cite one turn, in English or French.
+- Made the extraction reference nullable. A manual item has no run and costs
+  no tokens. Creation, optional evidence, first user revision and audit event
+  commit together. Shared recipients see approved content only. Existing
+  snapshots retain their extracted origin. Documented the workflow in the
+  README, architecture and runbook.
+- `node --import tsx --test tests/review.integration.ts` passed 10 checks.
+  `pnpm data:inspect` and `pnpm verify` passed 4 fixture checks, 111 Vitest
+  tests, asset privacy, types, lint, formatting and all 7 builds.
+  `pnpm test:integration` passed 89 Node tests and 1 French React test
+  using real HTTP, PostgreSQL, RabbitMQ and Temporal. `pnpm test:operations`
+  passed both monitoring and recovery checks. `pnpm test:e2e` passed the
+  Chrome journey, including manual drafts before and after extraction,
+  evidence, reload and restricted sharing. No failed or skipped tests.
+- No live model calls. Vite still warns about bundle size. Reviewers resolve
+  overlapping suggestions manually. Reload before resubmitting if a save
+  response is lost, since each create request produces a separate draft.

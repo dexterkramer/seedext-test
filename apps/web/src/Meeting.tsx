@@ -20,16 +20,33 @@ import { dateLabel } from './dates';
 import { Card, LoadError, Skeleton } from './components/ui';
 import { Extraction } from './Extraction';
 import { Collaboration } from './Collaboration';
-import { Assignment, Review } from './Review';
+import { Assignment, Review, NewItem, type Draft } from './Review';
 
 type Detail = z.infer<typeof meetingDetail>;
 
 export function Meeting({ meetingId }: { meetingId: string }) {
   const api = useTRPC();
+  const [draft, setDraft] = useState<Draft>();
   const detail = useQuery(api.meetings.get.queryOptions({ meetingId }, cancellable));
   if (detail.isPending) return <Skeleton />;
   if (detail.isError) return <LoadError retry={detail.refetch} label={t.meetings.detailError} />;
   const meeting = detail.data;
+  function creation(segmentId?: string) {
+    if (draft)
+      return draft.segmentId === segmentId ? (
+        <NewItem meetingId={meetingId} draft={draft} close={() => setDraft(undefined)} />
+      ) : null;
+    return (
+      <div className="my-2 flex flex-wrap gap-3">
+        <button className="text-button" onClick={() => setDraft({ kind: 'ACTION', segmentId })}>
+          {t.work.addAction}
+        </button>
+        <button className="text-button" onClick={() => setDraft({ kind: 'DECISION', segmentId })}>
+          {t.work.addDecision}
+        </button>
+      </div>
+    );
+  }
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3 text-xs font-medium text-muted">
@@ -84,9 +101,13 @@ export function Meeting({ meetingId }: { meetingId: string }) {
             </span>
             {meeting.extractionMode === 'llm' ? t.stats.paid : t.stats.offline}
           </div>
-          <Extraction meetingId={meetingId} empty={meeting.results.length === 0} />
+          <Extraction
+            meetingId={meetingId}
+            empty={!meeting.results.some((item) => item.creation === 'EXTRACTION')}
+          />
+          {creation()}
           {meeting.results.length > 0 && <Results meeting={meeting} />}
-          <Transcript meetingId={meetingId} />
+          <Transcript meetingId={meetingId} creation={creation} draft={draft} />
         </>
       )}
     </>
@@ -108,6 +129,9 @@ function Results({ meeting }: { meeting: Detail }) {
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex flex-wrap gap-2 text-xs font-semibold text-muted">
               {item.kind === 'ACTION' ? t.results.action : t.results.decision}
+              {'creation' in item && (
+                <span>· {item.creation === 'MANUAL' ? t.work.manual : t.work.extracted}</span>
+              )}
               {'reviewState' in item && <span>· {t.review[item.reviewState]}</span>}
               {item.kind === 'ACTION' && item.actionStatus === 'DONE' && (
                 <span>· {t.results.done}</span>
@@ -132,7 +156,15 @@ function timestamp(time: number) {
     .join(':');
 }
 
-function Transcript({ meetingId }: { meetingId: string }) {
+function Transcript({
+  meetingId,
+  creation,
+  draft,
+}: {
+  meetingId: string;
+  creation: (segmentId: string) => React.ReactNode;
+  draft?: Draft;
+}) {
   const api = useTRPC();
   const transcript = useQuery(api.meetings.transcript.queryOptions({ meetingId }, cancellable));
   const [limit, setLimit] = useState(5);
@@ -147,7 +179,7 @@ function Transcript({ meetingId }: { meetingId: string }) {
           <FileText size={20} />
           {t.transcript.heading}
         </h3>
-        {limit > 5 && (
+        {limit > 5 && !draft?.segmentId && (
           <button className="text-button" onClick={() => setLimit(5)}>
             {t.transcript.less} <ChevronUp size={15} />
           </button>
@@ -176,6 +208,16 @@ function Transcript({ meetingId }: { meetingId: string }) {
               </span>
             </h4>
             <p className="mt-1.5 text-[0.94rem] leading-6 text-slate-600">{segment.text}</p>
+            {draft?.segmentId === segment.id ? (
+              creation(segment.id)
+            ) : (
+              <details className={draft ? 'invisible mt-1' : 'mt-1'}>
+                <summary className="cursor-pointer text-xs font-medium text-primary">
+                  {t.work.fromTurn}
+                </summary>
+                {creation(segment.id)}
+              </details>
+            )}
           </div>
         </article>
       ))}

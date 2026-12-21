@@ -200,7 +200,7 @@ Each supplied user belongs to exactly one organization, so use a direct organiza
 | `MeetingShare` | `meetingId`, `organizationId`, recipient ID, origin (`IMPORTED` or `USER`), nullable granted-by ID, created/imported time; unique active share. Imported data does not identify a grantor, so do not fabricate one. |
 | `ExtractionRun` | `id`, meeting ID, requester, business-visible state/progress projection, Temporal workflow ID/execution generation, transcript hash, prompt/model/extraction config versions, execution budget and cumulative usage, validated result JSONB, safe outcome/error, timing and token metrics. Not a custom job scheduler. |
 | `ExtractionChunk` | `runId`, stable chunk index and segment bounds, exact normalized-input fingerprint, validated candidate JSONB, actual model/prompt/config version and usage; unique `(runId, chunkIndex)`. Stores reusable artifacts, not independent task scheduling/leases. |
-| `MeetingItem` | `id`, meeting ID, extraction run ID, kind (`ACTION` or `DECISION`), title/description, nullable `assigneeUserId`, nullable `assigneeLabel`, optional due date, review state, action status, version, timestamps |
+| `MeetingItem` | `id`, meeting ID, nullable extraction run ID, kind (`ACTION` or `DECISION`), title/description, nullable `assigneeUserId`, nullable `assigneeLabel`, optional due date, review state, action status, version, timestamps |
 | `ItemSource` | Links items to transcript segments with meeting-scoped foreign keys. |
 | `ItemRevision` | `itemId`, revision number, full resulting state snapshot as JSONB, actor, origin, timestamp; unique `(itemId, version)` |
 | `AuditEvent` | organization ID, meeting ID, actor type and actor ID, event type, target type/ID, minimal metadata, timestamp |
@@ -209,6 +209,10 @@ Each supplied user belongs to exactly one organization, so use a direct organiza
 The PostgreSQL migration adds GIN expression indexes for transcript text and item titles and descriptions using the `simple` dictionary. The indexes follow inserts and edits transactionally.
 
 `MeetingItem` holds both actions and decisions. A discriminated DTO and database checks exclude action-specific fields from decisions.
+
+Owners and participants can recover omissions without waiting for extraction. The API checks edit access, any internal assignee and the optional meeting-local segment. It commits the draft, optional source, initial USER revision and ITEM_CREATED audit event in one transaction. Actions start open. A null run ID identifies a manual item. Reviewers see this origin independently of who last edited the item. Existing revision snapshots without this field predate manual creation and are read as extracted. Shared projections omit provenance and evidence.
+
+Extraction inserts its own drafts under a run ID and preserves manual items. Manual creation does not enqueue work, change extraction counts or consume model tokens. Reviewers resolve overlapping suggestions explicitly.
 
 For action assignees, distinguish a resolved internal account (`assigneeUserId`) from a known external person or unresolved speaker label (`assigneeLabel`). Resolve speaker labels deterministically against meeting participants and its external-participant list; never infer that the meeting owner is an anonymous speaker, never create accounts from transcript names, and never link to an ambiguous or foreign-organization user. Manual review may resolve a label to a valid same-organization user. The My actions view uses resolved user IDs, not name matching.
 
@@ -248,7 +252,7 @@ Apply the organization boundary independently of CASL resource rules. CASL expre
 | Read all current extraction results | Yes | Yes | No | No | No |
 | Read approved results | Yes | Yes | Yes | No | No |
 | Request/retry extraction | Yes | Yes | No | No | No |
-| Edit/review/complete items | Yes | Yes | No | No | No |
+| Create/edit/review/complete items | Yes | Yes | No | No | No |
 | Read revisions or activity audit | Yes | Yes | No | No | No |
 | List, grant or revoke shares | Yes | No | No | No | No |
 
@@ -411,6 +415,7 @@ Build request context from the resolved demo identity. Authentication middleware
 | `extraction.retry` | Mutation | Advance a failed generation explicitly when the remaining budget permits |
 | `extraction.status` | Query | Authorized status, progress and safe failure code |
 | `extraction.details` | Query | Owner and participant only. Terminal run aggregates scoped to meeting, run and generation |
+| `items.create` | Mutation | Owner or participant creates a manual draft, optionally citing one turn |
 | `items.update` | Mutation | Scoped, version-checked correction or review |
 | `items.revisions` | Query | Owner/participant-only entity history |
 | `items.myActions` | Query | Authorized assigned actions across meetings |

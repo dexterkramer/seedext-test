@@ -167,7 +167,7 @@ function Workspace() {
           {list.isPending ? (
             <Skeleton />
           ) : current ? (
-            <Meeting meetingId={current.id} />
+            <Meeting key={current.id} meetingId={current.id} />
           ) : (
             <div className="py-16 text-center">
               <h2 className="text-xl font-semibold">

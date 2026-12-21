@@ -13,6 +13,7 @@ export const publicFields = {
 } as const;
 export const privateFields = {
   ...publicFields,
+  runId: true,
   version: true,
   reviewState: true,
   sources: { select: { segmentId: true }, orderBy: { segmentId: 'asc' } },
@@ -44,6 +45,7 @@ export function published(row: Row) {
 export function snapshot(row: Prisma.MeetingItemGetPayload<{ select: typeof privateFields }>) {
   return reviewItem.parse({
     ...published(row),
+    creation: row.runId === null ? 'MANUAL' : 'EXTRACTION',
     reviewState: row.reviewState,
     version: row.version,
     sourceSegmentIds: row.sources.map((s) => s.segmentId),

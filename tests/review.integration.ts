@@ -281,6 +281,31 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
     },
   );
 
+  const manual = {
+    ...meeting,
+    segmentId: 's1',
+    fields: {
+      kind: 'ACTION',
+      title: '  Follow up  ',
+      assignee: { userId: recipient },
+      dueDate: '2027-01-08',
+    },
+  };
+  await t.test('manual drafts enforce access, membership and meeting-local evidence', async () => {
+    await request('items.create', undefined, manual, 'UNAUTHORIZED');
+    await request('items.create', foreign, manual, 'NOT_FOUND');
+    await request('items.create', recipient, manual, 'FORBIDDEN');
+    await request('items.create', owner, { ...manual, segmentId: 's1141' }, 'BAD_REQUEST');
+    await request(
+      'items.create',
+      participant,
+      { ...manual, fields: { ...manual.fields, assignee: { userId: foreign } } },
+      'BAD_REQUEST',
+    );
+    await request('items.create', owner, { ...manual, reviewState: 'APPROVED' }, 'BAD_REQUEST');
+    assert.equal((await events()).filter((e) => e.eventType === 'ITEM_CREATED').length, 0);
+  });
+
   await t.test('audit failure rolls back both item plus revision and share changes', async () => {
     const count = (await events()).length;
     // Fail only new audit inserts in this disposable database.
@@ -292,6 +317,8 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
         command(action, 7, edit({ title: 'rollback' })),
         'INTERNAL_SERVER_ERROR',
       );
+      await request('items.create', owner, manual, 'INTERNAL_SERVER_ERROR');
+      assert.equal(await db.meetingItem.count({ where: { ...meeting, runId: null } }), 0);
       await request('shares.revoke', owner, grant, 'INTERNAL_SERVER_ERROR');
     } finally {
       await db.$executeRaw`ALTER TABLE "AuditEvent" DROP CONSTRAINT fail_test_audit`;
@@ -304,6 +331,60 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
     assert.equal(saved.title, 'corrected');
     assert.equal((await visible()).results.length, 2);
   });
+
+  await t.test(
+    'participants and owners add private drafts with independent provenance and approval',
+    async () => {
+      const draft = reviewItem.parse(await request('items.create', participant, manual));
+      assert.deepEqual(draft, {
+        id: draft.id,
+        kind: 'ACTION',
+        title: 'Follow up',
+        description: null,
+        creation: 'MANUAL',
+        version: 1,
+        reviewState: 'DRAFT',
+        sourceSegmentIds: ['s1'],
+        actionStatus: 'OPEN',
+        assignee: { userId: recipient },
+        dueDate: '2027-01-08',
+      });
+      const choice = reviewItem.parse(
+        await request('items.create', owner, {
+          ...meeting,
+          fields: { kind: 'DECISION', title: 'New choice' },
+        }),
+      );
+      assert.deepEqual(choice.sourceSegmentIds, []);
+      assert.equal(choice.creation, 'MANUAL');
+      assert.equal(choice.kind, 'DECISION');
+      assert.equal(await db.meetingItem.count({ where: { ...meeting, runId: null } }), 2);
+      const [first] = await history(draft.id);
+      assert.equal(first?.actorId, participant);
+      assert.equal(first?.origin, 'USER');
+      assert.deepEqual(first?.snapshot, draft);
+      assert.ok(
+        (await events()).some(
+          (e) =>
+            e.eventType === 'ITEM_CREATED' && e.targetId === draft.id && e.actorId === participant,
+        ),
+      );
+      assert.equal((await visible()).results.length, 2);
+      assert.ok(!(await mine(recipient)).some((item) => item.id === draft.id));
+      const key = { ...meeting, itemId: draft.id };
+      await update(owner, command(key, 1, approve));
+      const shared = (await visible()).results.find((i) => i.id === draft.id);
+      assert.ok(shared && !('creation' in shared) && !('sourceSegmentIds' in shared));
+      const changed = await update(
+        participant,
+        command(key, 2, edit({ title: 'Follow up again' })),
+      );
+      assert.equal(changed.creation, 'MANUAL');
+      assert.deepEqual(changed.sourceSegmentIds, ['s1']);
+      assert.equal(changed.reviewState, 'DRAFT');
+      assert.equal((await visible()).results.length, 2);
+    },
+  );
 
   await t.test(
     'revocation removes meeting, assigned results and history access immediately',

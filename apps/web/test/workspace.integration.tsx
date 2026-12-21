@@ -85,6 +85,12 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   await decision.findByRole('heading', { name: 'Choix à revoir' });
   fireEvent.click(decision.getByRole('button', { name: 'Rejeter' }));
   await decision.findByText(/Rejeté/);
+  fireEvent.click(screen.getAllByText('Ajouter une décision')[0]!);
+  fireEvent.change(screen.getByLabelText('Titre'), { target: { value: 'Choix ajouté' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }));
+  await screen.findByRole('heading', { name: 'Choix ajouté' });
+  expect(screen.getByText(/Ajout manuel/)).toBeTruthy();
+  expect(requests.filter((path) => path === '/trpc/items.create')).toHaveLength(1);
   expect(requests.filter((path) => path === '/trpc/extraction.request')).toHaveLength(1);
   expect(requests.filter((path) => path === '/trpc/extraction.retry')).toHaveLength(1);
   select(ids.recipient);

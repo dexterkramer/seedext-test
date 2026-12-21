@@ -69,6 +69,13 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await expect(page).toHaveURL(base + '/reunions/' + uuid('m-001'));
   await expect(page.getByText('Simulator', { exact: true })).toBeVisible();
   await expect(page.getByText(/No external calls or charges/)).toBeVisible();
+  const firstTurn = page.locator('.turn').first();
+  await firstTurn.getByText('Use as source').click();
+  await firstTurn.getByRole('button', { name: 'Add decision' }).click();
+  await firstTurn.getByLabel('Title', { exact: true }).fill('Manual choice');
+  await button(page, 'Save draft').click();
+  const choice = page.locator('[data-slot=card]').filter({ hasText: 'Manual choice' });
+  await expect(choice).toContainText('Added manually');
   await button(page, 'Start extraction').click();
   await expect(page.getByText('Extraction complete', { exact: true })).toBeVisible({
     timeout: 45000,
@@ -79,7 +86,10 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   for (const label of ['Validated chunks', 'Actions extracted', 'Decisions extracted'])
     await expect(panel.getByText(label).locator('..').locator('dd')).toHaveText('1');
   await expect(panel.getByText(/No billable usage/)).toBeVisible();
-  await expect(page.getByText(/Draft/)).toHaveCount(2);
+  await expect(page.locator('[data-slot=card]').getByText(/Draft/)).toHaveCount(3);
+  await choice.getByRole('button', { name: 'Source evidence' }).click();
+  await expect(choice.getByRole('blockquote')).toContainText('s1');
+  await choice.getByRole('button', { name: 'Source evidence' }).click();
   await action(page).getByRole('button', { name: 'Source evidence' }).click();
   await expect(page.getByRole('blockquote').first()).toBeVisible();
 
@@ -114,6 +124,13 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await expect(button(page, 'Reopen')).toBeVisible();
   await page.getByRole('link', { name: 'My actions' }).click();
   await page.getByRole('link', { name: /Confirm the agenda/ }).click();
+  await button(page, 'Add action').first().click();
+  await page.getByLabel('Title', { exact: true }).fill('Manual follow-up');
+  await button(page, 'Save draft').click();
+  await expect(page.getByRole('heading', { name: 'Manual follow-up' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Manual follow-up' })).toBeVisible();
+  await expect(choice).toContainText('Draft');
   await button(page, 'Share').click();
   await page.getByLabel('Choose a colleague').selectOption(uuid('u-106'));
   await button(page, 'Grant access').click();
@@ -130,7 +147,15 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await expect(panel).toHaveCount(0);
   await expect(page.getByText('Simulator', { exact: true })).toHaveCount(0);
   await expect(page.locator('blockquote, .turn')).toHaveCount(0);
-  for (const label of ['Activity', 'Share', 'Edit', 'Source evidence', 'Start extraction'])
+  for (const label of [
+    'Add action',
+    'Add decision',
+    'Activity',
+    'Share',
+    'Edit',
+    'Source evidence',
+    'Start extraction',
+  ])
     await expect(button(page, label)).toHaveCount(0);
   await page.getByRole('link', { name: 'Search' }).click();
   await page.getByRole('combobox', { name: 'Meeting', exact: true }).selectOption(uuid('m-001'));
