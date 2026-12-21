@@ -165,6 +165,8 @@ The API limits registered routes to 120 requests per IP per minute by default. E
 
 ### Optional OpenAI adapter
 
+For Docker Desktop, follow the [Windows and macOS launchers, usage report and recovery steps](README.md#optional-openai-extraction). The override selects the live profile on both services. The secret comes from the launcher's temporary environment. Use the same Compose project name when stopping or resuming a session.
+
 Compose and local processes default to simulation. Run `pnpm test:extraction` with Docker to exercise LangChain and the OpenAI SDK against a fake HTTP transport, including a real Temporal retry and PostgreSQL accounting. No API key or live provider is needed.
 
 Live mode incurs charges and sends compact transcript turns to OpenAI. Use only separately authorized synthetic input in an isolated local stack. Anyone with demo access can switch users and trigger extraction. Keep the demo private. To opt in outside Compose, follow these steps.
@@ -176,3 +178,25 @@ Live mode incurs charges and sends compact transcript turns to OpenAI. Use only 
 Each model call has a seven-second timeout and no SDK retries. Temporal manages retries. The ledger records the selected model, reported input (including any reported cached portion) and output. Missing usage falls back to estimates. When parsing or transport fails before usage reaches the adapter, the full reservation remains charged. The graph controls read-only evidence access. Models cannot execute tools. No live quality, latency or savings measurements are claimed.
 
 Compose builds separate targets for init, API, worker and web. Each runs separately as a non-root user with its own environment. The local demo uses Vite preview to serve the compiled web assets. Use production hosting before external deployment.
+
+### Manual PowerShell startup
+
+If local scripts are disabled, the equivalent commands below run interactively from the repository root. Leave your execution policy unchanged. Choose a dedicated live project and stop the previous stack before switching. Change `$project` to resume an existing live project. Never paste the key into the command text.
+
+```powershell
+$project = 'seedext-openai'
+$previous = $env:SEEDEXT_OPENAI_KEY
+$secret = Read-Host 'OpenAI API key (hidden)' -AsSecureString
+try {
+    $env:SEEDEXT_OPENAI_KEY = [System.Net.NetworkCredential]::new('', $secret).Password
+    if ([string]::IsNullOrWhiteSpace($env:SEEDEXT_OPENAI_KEY) -or $env:SEEDEXT_OPENAI_KEY -match '\s') {
+        throw 'Enter a nonempty key without whitespace.'
+    }
+    docker compose -p $project -f compose.yaml -f compose.openai.yaml up --build -d --wait
+    if ($LASTEXITCODE -ne 0) { throw 'Compose startup failed.' }
+} finally {
+    $env:SEEDEXT_OPENAI_KEY = $previous
+    $secret.Dispose()
+    Remove-Variable previous, secret
+}
+```

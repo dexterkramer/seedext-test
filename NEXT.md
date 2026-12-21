@@ -1,9 +1,10 @@
-# Next increment · Measure extraction quality
+# Next increment · Measure extraction quality by prompt version
 
-The demo proves that a reviewer can trace, correct and share a draft. It gives little evidence about how often a useful draft is produced. Before tuning prompts, I would build a small, human-reviewed evaluation set.
+The demo lets reviewers trace and correct drafts. To learn which prompts reduce correction work, I would start with four steps.
 
-Start with the short review meeting (`m-001`), bilingual conversation (`m-006`) and anonymous recording (`m-012`). Have a reviewer mark actions, decisions, supporting turns and fields that must stay unknown. Keep these annotations separate from the fixtures. Reserve the long meeting (`m-004`) to check whether chunk boundaries lose evidence.
+1. **Build an annotated reference set.** Have reviewers label actions, decisions, supporting turns and unknown fields in the short (`m-001`), bilingual (`m-006`) and anonymous (`m-012`) meetings. Keep annotations separate from the fixtures. Reserve `m-004` to test evidence across chunk boundaries.
+2. **Centralize prompts.** Let authorized reviewers edit prompts independently of application code. Publish immutable versions in a shared registry and record the version used for each run.
+3. **Automate comparisons.** Establish a simulator baseline. With permission and a spend cap, compare prompt versions on identical inputs with fixed model settings. Include retries and review calls in token totals.
+4. **Track semantic quality by version.** Measure precision and recall separately for actions and decisions. Track unsupported assignments, evidence accuracy and human corrections. Review regressions before promoting a new version.
 
-Run the simulator first. With explicit permission and a spend cap, run the same cases through the optional provider. Report missed and invented commitments, unsupported assignments, evidence accuracy and total charged tokens including retries and review. Show disagreements to a reviewer. Keep the simpler route unless the additional calls demonstrably reduce correction work.
-
-Any deployment beyond this local synthetic demo also requires trusted authentication in place of the identity selector.
+Deployment beyond the local synthetic demo also requires trusted authentication.

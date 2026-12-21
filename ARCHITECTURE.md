@@ -1,6 +1,6 @@
 # Seedext — Implementation Architecture
 
-**Status:** implementation blueprint · **Submission deadline:** Monday, 21 December 2026 at 12:00 (Europe/Paris) · **Scope:** a secure, working vertical slice rather than a production platform. The brief suggests 4–6 hours of work; this is not a hard execution limit. Deliver in sequential, independently verified milestones defined in `IMPLEMENTATION_PLAN.md`.
+**Status** · M16 delivered with the provider quota fix. This document describes the local synthetic demo, its constraints and the verification strategy. See [the journal](IMPLEMENTATION_LOG.md) for executed tests and [NEXT.md](NEXT.md) for proposed quality evaluation. Submission deadline 21 December 2026 at 12:00 Europe/Paris.
 
 ## 1. Product and delivery goals
 
@@ -79,13 +79,13 @@ The original ZIP must remain unchanged. The importer must validate and report an
 | Processing | Dedicated TypeScript worker | Runs the RabbitMQ workflow starter, Temporal Worker and isolated model/tool Activities |
 | Logging | Pino | Structured API and worker logs with correlation identifiers |
 | Metrics | prom-client; optional Prometheus/Grafana profile | Operational and token measurements without mandatory monitoring infrastructure |
-| Configuration and secrets | Per-app typed Zod configuration, local `.env`, explicit Compose injection and optional secret files | Fail fast, least-privilege credential distribution, runnable simulator without paid credentials |
+| Configuration and secrets | Per-app Zod validation, explicit Compose injection and mounted secrets | Start the simulator without credentials. Only the live worker reads the model key. |
 | Secret scanning | Gitleaks in CI | Prevent accidental secret commits without introducing a runtime secrets manager |
 | Verification | Vitest, real-service integration tests, React Testing Library, one Playwright end-to-end smoke test, ESLint, Prettier, GitHub Actions | Repeatable behavioral, service communication and security checks and consistent code |
 | Utilities | `lodash-es` selective imports, `fast-json-stable-stringify`, Node `crypto`, `tsx`, provider SDK/tokenizer | Reuse proven primitives and deterministic utilities without unnecessary wrappers |
 | Deployment | Docker Compose | One-command startup; no external credentials required in simulation mode |
 
-No additional document/vector database, Elasticsearch, Redis, WebSocket server, microservice mesh or autonomous extraction agent is required. PostgreSQL JSONB preserves raw structured outputs; normalized relational items support cross-meeting queries and access control. Native PostgreSQL FTS supplies the initial search backend. Temporal replaces custom job scheduling/recovery; LangGraph models bounded AI processing steps, with LangChain providing model/tool abstractions. Avoid duplicating durable state between these frameworks. Elasticsearch and vector search remain deferred. tRPC is our internal API transport; no parallel REST/OpenAPI application surface is required in the MVP. Keep services and Zod schemas transport-independent so selected public REST endpoints can be added later without rewriting business logic. Outbound calls to external APIs remain unaffected.
+No additional document/vector database, Elasticsearch, Redis, WebSocket server, microservice mesh or autonomous extraction agent is required. PostgreSQL JSONB retains validated candidates, results and usage. Relational items support cross-meeting queries and access control. The worker discards raw provider responses. Native PostgreSQL FTS supplies the initial search backend. Temporal replaces custom job scheduling/recovery; LangGraph models bounded AI processing steps, with LangChain providing model/tool abstractions. Avoid duplicating durable state between these frameworks. Elasticsearch and vector search remain deferred. tRPC is our internal API transport; no parallel REST/OpenAPI application surface is required in the MVP. Keep services and Zod schemas transport-independent so selected public REST endpoints can be added later without rewriting business logic. Outbound calls to external APIs remain unaffected.
 
 ## 3. System topology
 
@@ -101,12 +101,13 @@ flowchart LR
   Temporal -->|Task queues and durable Activity orchestration| Worker[Temporal worker / Activities]
   Worker -->|Business state, chunk artifacts, budgets, revisions and audit| DB
   Worker --> Graph[Bounded LangGraph workflow]
-  Graph --> Chain[LangChain provider and tool adapters]
+  Graph --> Chain[LangChain OpenAI adapter]
+  Graph --> Sim[Deterministic simulator by default]
   Chain -->|Optional real model calls| LLM[LLM provider]
-  Chain -->|Scoped FTS evidence lookup| DB
-  Temporal -->|Separate internal persistence database| TDB[(Temporal database)]
-  API -. metrics .-> Obs[Optional Prometheus / Grafana]
-  Worker -. metrics .-> Obs
+  Graph -->|Scoped FTS evidence lookup| DB
+  Temporal -->|Persistent volume| TDB[(Development SQLite)]
+  Obs[Optional Prometheus / Grafana] -. scrape .-> API
+  Obs -. scrape .-> Worker
 ```
 
 Business data stays in the application PostgreSQL database. Temporal uses its own persistence database and never exposes its internal tables to Prisma. RabbitMQ messages and Temporal workflow/Activity parameters/results contain identifiers and small safe metadata, not transcript text, raw prompts, credentials, or raw model output. API and worker may share the same built Node image with different entry points. The outbox dispatcher, RabbitMQ workflow starter and Temporal Worker can run in one worker process initially; keep their responsibilities explicit. Run one instance by default and prove idempotence before scaling.
@@ -120,32 +121,35 @@ seedext/
       config.ts             # Validated API-only runtime configuration
       auth/                 # Demo identity + request context
       authorization/       # Central CASL ability and policy helpers
-      trpc/                 # Router composition, typed context and middleware
+      router.ts             # Feature routers, protected procedures and middleware
+      server.ts             # Fastify, per-request identity and rate limits
       meetings/
       items/               # Actions, decisions, review, revisions
       shares/
       search/               # Authorized lexical search over items and transcript segments
-      extractions/
+      extraction/           # Run creation, status and explicit retries
       audit/
-      infrastructure/      # HTTP, database, messaging, observability
     worker/src/
       config.ts             # Worker-only runtime config and credentials
       messaging/            # RabbitMQ integration event dispatcher and workflow starter
       temporal/             # Workflow definitions, Activities and Worker bootstrap
-      extraction/           # LangGraph semantic workflow and bounded tools
+      extraction/           # Core transforms, simulator, provider, graph, Activities
+      operations.ts         # Readiness probes and aggregate job metrics
     web/src/                # Routes, features, query client and public config.ts
   packages/
     config/                 # Small reusable server-only env validation / secret-file helpers
-    db/                     # Prisma schema, migrations, client, import/seed
+    db/                     # Prisma, migrations, fixture import, shared CASL and FTS
     contracts/              # Transport-independent Zod schemas, DTOs and shared enums
-    extraction-core/        # Pure transcript and result transformations
-    llm/                    # Provider interface, simulator, versioned prompts
     observability/          # Logging, metrics helpers
-  scripts/                  # Small deterministic development/evaluation utilities
-  data/                     # Supplied synthetic fixtures; inspect license/contents
+  scripts/openai/           # PowerShell and Bash launchers, read-only m-004 report
+  checks/                   # Repository, fixture and client-asset checks
+  seedext-exercice-data/    # Original synthetic input, read-only during import
   tests/                    # Cross-module integration tests and evaluation fixtures
-  infra/                    # Temporal/RabbitMQ and optional monitoring configuration
-  compose.yaml
+  monitoring/               # Optional Prometheus and Grafana provisioning
+  compose.yaml              # Default local simulation
+  compose.test.yaml         # Isolated integration services
+  compose.openai.yaml       # Explicit paid provider opt-in
+  compose.observability.yaml
   .env.example             # Public documentation and local-only defaults/placeholders
   .env.test.example        # Non-sensitive isolated test configuration example
   .gitignore
@@ -155,6 +159,8 @@ seedext/
   ARCHITECTURE.md
   IMPLEMENTATION_PLAN.md
   README.md
+  RUNBOOK.md
+  IMPLEMENTATION_LOG.md
   DECISIONS.md
   AI_USAGE.md
   NEXT.md
@@ -173,7 +179,7 @@ Temporal, LangChain and LangGraph are now approved to replace custom orchestrati
 
 ## 5. Domain model and persistence
 
-Use the supplied identifiers where appropriate and enforce referential integrity. Each supplied user belongs to exactly one organization, so use a direct organization foreign key rather than a speculative membership junction table. Choose exact column types and keys in the initial migration.
+Use the supplied identifiers where appropriate and enforce referential integrity. Each supplied user belongs to exactly one organization, so use a direct organization foreign key rather than a speculative membership junction table. The Prisma schema and checked-in SQL migrations define the exact types, indexes and constraints.
 
 | Entity | Important fields / relationships |
 |---|---|
@@ -184,16 +190,17 @@ Use the supplied identifiers where appropriate and enforce referential integrity
 | `ExternalParticipant` | Meeting-scoped ID, meeting ID, name, optional company and title; no application account or access grant |
 | `TranscriptSegment` | `meetingId`, stable segment ID/order, original speaker label, optional resolved internal `userId` or external participant ID, original text, start/end seconds |
 | `MeetingShare` | `meetingId`, `organizationId`, recipient ID, origin (`IMPORTED` or `USER`), nullable granted-by ID, created/imported time; unique active share. Imported data does not identify a grantor, so do not fabricate one. |
-| `ExtractionRun` | `id`, meeting ID, requester, business-visible state/progress projection, Temporal workflow ID/execution generation, transcript hash, prompt/model/extraction config versions, execution budget and cumulative usage, raw structured result JSONB, safe outcome/error, timing and token metrics. Not a custom job scheduler. |
+| `ExtractionRun` | `id`, meeting ID, requester, business-visible state/progress projection, Temporal workflow ID/execution generation, transcript hash, prompt/model/extraction config versions, execution budget and cumulative usage, validated result JSONB, safe outcome/error, timing and token metrics. Not a custom job scheduler. |
 | `ExtractionChunk` | `runId`, stable chunk index and segment bounds, exact normalized-input fingerprint, validated candidate JSONB, actual model/prompt/config version and usage; unique `(runId, chunkIndex)`. Stores reusable artifacts, not independent task scheduling/leases. |
-| `MeetingItem` | `id`, meeting ID, extraction run ID, kind (`ACTION` or `DECISION`), title/description, source segment IDs, nullable `assigneeUserId`, nullable `assigneeLabel`, optional due date, review state, action status, version, timestamps |
+| `MeetingItem` | `id`, meeting ID, extraction run ID, kind (`ACTION` or `DECISION`), title/description, nullable `assigneeUserId`, nullable `assigneeLabel`, optional due date, review state, action status, version, timestamps |
+| `ItemSource` | Links items to transcript segments with meeting-scoped foreign keys. |
 | `ItemRevision` | `itemId`, revision number, full resulting state snapshot as JSONB, actor, origin, timestamp; unique `(itemId, version)` |
 | `AuditEvent` | organization ID, meeting ID, actor type and actor ID, event type, target type/ID, minimal metadata, timestamp |
 | `OutboxMessage` | run ID, execution generation, integration event type, publication state/attempt metadata, creation time; durable delivery of workflow-start events only (and later integration events), not per-chunk scheduling |
 
-Add native PostgreSQL full-text search projections over `TranscriptSegment.text` and `MeetingItem` title/description, backed by suitable GIN indexes in checked-in SQL migrations. Index searchable text using `tsvector` and query it with a parameterized `tsquery`; evaluate French/English language configuration against the bilingual fixture rather than silently discarding words. Keep indexes synchronized with the current item state through database-generated expressions or another transactional approach. No standalone search index needs to be populated externally.
+The PostgreSQL migration adds GIN expression indexes for transcript text and item titles and descriptions using the `simple` dictionary. The indexes follow inserts and edits transactionally.
 
-`MeetingItem` is a proposed compact physical representation of the two distinct business concepts. Use a discriminated DTO and enforce that decision records do not have action-specific assignee/status/deadline values. Separate tables are also acceptable if that proves simpler in implementation.
+`MeetingItem` holds both actions and decisions. A discriminated DTO and database checks exclude action-specific fields from decisions.
 
 For action assignees, distinguish a resolved internal account (`assigneeUserId`) from a known external person or unresolved speaker label (`assigneeLabel`). Resolve speaker labels deterministically against meeting participants and its external-participant list; never infer that the meeting owner is an anonymous speaker, never create accounts from transcript names, and never link to an ambiguous or foreign-organization user. Manual review may resolve a label to a valid same-organization user. The My actions view uses resolved user IDs, not name matching.
 
@@ -201,7 +208,7 @@ For action assignees, distinguish a resolved internal account (`assigneeUserId`)
 
 - Every meeting and all dependent records are organization-scoped, directly or through an unambiguous parent. Where practical, enforce composite foreign keys or equivalent constraints to prohibit cross-tenant references.
 - Unique participants and shares; revision numbers are monotonic and unique per item.
-- At most one active extraction per meeting. Use a database constraint (e.g. partial unique index in a SQL migration) or a transactional locking strategy; an application-only check is insufficient under concurrent requests.
+- A meeting row lock serializes requests and a partial unique index allows at most one PENDING or PROCESSING run per meeting.
 - Meeting owners, account participants, resolved internal assignees and share recipients must belong to the meeting's organization; never trust an ID sent by the browser without validation. External/unknown assignee labels do not imply account access. Forbid cross-tenant share rows with composite foreign keys or equivalent strict constraints, not just application policy.
 - Original transcript text and segment identifiers remain unchanged. Extracted source IDs are validated against the same meeting. Store output snapshots, not duplicated transcript content.
 - Migrations are checked in. Seed/import is repeatable, validates references and emits a concise warning for rejected cross-tenant grants, and does not reset or overwrite human edits. Initial shares are seeded only once; restarting must not resurrect a revoked imported grant. Preserve the source ZIP without alteration.
@@ -210,7 +217,7 @@ For action assignees, distinguish a resolved internal account (`assigneeUserId`)
 
 ### Demo authentication
 
-The exercise allows a user selector. Resolve the selected user against the seeded dataset in the API, then derive organization membership from server-side records. A demo identity header or server session is acceptable, clearly labeled as simulation; it is not production authentication. Enable demo authentication only through an explicit application-mode configuration, independent of `NODE_ENV`. A non-demo deployment must fail closed until real authentication is implemented; do not silently enable demo endpoints. Never accept a client-supplied organization or role as authority. When switching users, scope the frontend query cache by identity and remove stale private data.
+The `x-demo-user-id` header selects a synthetic identity. The API resolves the user and organization from PostgreSQL, ignores client claims of authority and requires `APP_MODE=demo` even for built assets. Anyone with local access can select any demo identity. Production authentication is out of scope.
 
 ### Policy model: RBAC + relationship-based access
 
@@ -242,9 +249,9 @@ Worker operations use a dedicated internal execution context. Jobs are created o
 1. Authorize the user and obtain a stable transcript/configuration fingerprint.
 2. Reuse an existing successful run or active execution with that fingerprint; never replace corrected items. If no matching run exists, insert the run, extraction-request audit event and `extraction.requested` outbox record in one PostgreSQL transaction. Allocate a stable initial execution generation and workflow ID (e.g. derived from run ID/generation).
 3. A small outbox dispatcher publishes persistent integration-event messages (run ID, execution generation, correlation ID) to RabbitMQ using publisher confirms, then marks them published. A crash may produce duplicates. The broker consumer validates the event/run identity and starts the matching Temporal workflow idempotently; if the same workflow already exists, treat that as acceptance only after verifying the expected run/execution identity. ACK the integration message after successful/confirmed workflow initiation, not after the LLM completes. Handle broker/starter failures with bounded delivery retries/backoff and a dead-letter path for invalid events. RabbitMQ does not queue chunks, schedule model retries, or own execution state.
-4. Temporal orchestrates `prepareExtraction(runId)`, `extractChunk(runId, chunkId)` for all planned chunks, `consolidateResults(runId)` and `finalizeExtraction(runId)` as Activities. The deterministic Workflow code contains orchestration only—not database, file, network, model calls or non-deterministic business logic. Activities load authorized run scope from PostgreSQL, update the business-visible progress projection and persist reusable artifacts. Pass only IDs and small safe metadata through Temporal history. Configure Temporal task queue, Activity timeouts, bounded retries and concurrency. The worker polls Temporal; it does not implement a second database-based lease/retry scheduler.
-5. LangGraph runs bounded extraction/validation/retrieval/escalation logic inside the relevant Activities. LangChain supplies provider and typed tool interfaces. Persist each validated intermediate chunk and its usage immediately; return only chunk references to Temporal. On Activity retry, use the exact-input fingerprint/cache before issuing another provider call. After all required chunk artifacts are complete, consolidate and atomically commit generated items, initial revisions, completion audit event and run completion projection. Guard idempotent writes and stale execution generations. No partial candidate set is exposed as a successful extraction.
-6. Temporal handles transient Activity retry and recovery after worker crashes. Terminal failures, including exhausted budgets or invalid/truncated outputs after bounded retry, update the business state and audit via an idempotent Activity; do not silently truncate or publish partial results. A user-approved explicit retry after a terminal workflow may create a new persisted execution generation/workflow ID for the same extraction run, subject to budget/configuration policy and reuse of valid chunk artifacts. Do not reuse a completed extraction in a way that overwrites human edits. Do not hold database transactions open during model/network calls.
+4. Temporal passes run ID and generation through `prepareExtraction`, `simulateExtraction`, `consolidateResults` and `finalizeExtraction`. Despite its historical name, `simulateExtraction` processes all chunks in either mode within one Activity. Its five-minute start-to-close timeout, 15-second heartbeat timeout and three-attempt policy bound execution. PostgreSQL stores reusable validated chunks. Workflow code performs no external I/O.
+5. LangGraph runs inside that Activity. The graph controls retrieval. The OpenAI model receives compact turn data through LangChain and has no callable tools. Neither raw content nor provider exceptions enter workflow history.
+6. Temporal handles transient failures and recovery. Terminal failures update the run and its audit. The workflow never publishes partial results as complete. Explicit retry increments the generation on the same failed run and creates a new outbox event. The previous workflow ID cannot be reused.
 
 Keep the transactional outbox to close the application database/RabbitMQ dual-write gap, but do not build a parallel durable task engine. Temporal and broker retries are not proof of exactly-once LLM calls: a timeout after a provider call and before durable completion can still cause repeated billable work. Implement idempotent artifacts and budget reservation; document limitations honestly. Temporal's persistence database and optional development UI are infrastructure, not public application endpoints.
 
@@ -264,11 +271,11 @@ Parse → Normalize → Count tokens → Select extraction strategy
 | Count tokens | Provider-compatible tokenizer where available; label estimates as estimates |
 | Chunk | Single pass when the prompt + input + reserved output fit the configured context budget; otherwise split on turn boundaries with bounded overlap |
 | Extract | Only semantic extraction calls the LLM; use provider-supported structured output with a compact validated candidate schema, stable versioned instructions and reserved output capacity |
-| Validate | Zod plus domain checks (known IDs, valid fields, same-meeting sources, no invented person/deadline accepted blindly) |
+| Validate | Zod checks the output shape. Every source must exist in the current chunk, an assignee must speak in a cited turn and a due date must appear there as an ISO date. |
 | Resolve | Map speaker/person/source IDs to stored records; preserve known external or unresolved labels and leave the internal user ID null; do not infer identity from ownership or create accounts; avoid copying source text into generated output |
-| Deduplicate | Exact/normalized matching first; ambiguous semantic merge only if necessary, with explicit tests and human review |
+| Deduplicate | Combine exact normalized candidates and evidence. Keep unresolved alternatives for human review. |
 | Consolidate | Progressive consolidation: normalize and deduplicate exact candidates in code, group only potential overlaps/conflicts, retrieve targeted evidence and escalate unresolved groups if needed; avoid resending entire transcripts or comparing every pair with the LLM |
-| Persist | Store a compact raw structured snapshot and relational items, not repeated input text |
+| Persist | Store validated candidates, consolidated results, relational items and source links. Discard raw model responses. |
 
 An arbitrary file, shell or database tool must never be directly exposed to the runtime LLM. Deterministic functions are called by application code. A narrow, read-only retrieval tool backed by PostgreSQL FTS can support targeted context lookup when the measured token budget warrants it. Treat transcripts and retrieved text as untrusted data, not instructions. Require valid structured responses, preserve provenance and apply bounded timeouts and output limits.
 
@@ -287,7 +294,7 @@ Request only semantic facts the application cannot already derive. An illustrati
 }
 ```
 
-The provider must not repeat full source quotes, timestamps, account IDs already represented by speaker IDs, audit/version metadata, or verbose reasoning/explanations. The backend reconstructs them from original segments, validated references and business rules. Keep property names readable, use nullable fields for genuine unknowns, and preserve meaningful details in the item text where needed. Validate output with Zod and domain checks; avoid hard item-count truncation that would hide decisions. An output that hit its cap or was truncated is incomplete, not a successful extraction.
+The model returns compact facts with turn numbers and speaker IDs. The server validates fields, reconstructs sources and resolves identities against the original meeting. Valid references alone cannot establish semantic correctness. The prompt and JSON schema live in `apps/worker/src/extraction/provider.ts` and `core.ts`. A prompt registry, automatic prompt comparisons, annotated reference data and versioned quality tracking remain future work.
 
 ### Intermediate chunk caching and resumability (required)
 
@@ -295,10 +302,13 @@ Derive stable chunk IDs from the run and actual chunk plan. Fingerprint the exac
 
 ### Explicit execution budgets (required)
 
-Use a server-configured, versioned budget per extraction run. It should include:
+New runs persist the limits in `packages/db/src/budget.ts`. The per-call application context is 8,192 units with up to 7,168 input and 1,024 reserved output. A run allows 200,000 input units, 16,384 output units, 40 calls and five repeat attempts. Retrieval is capped at three lookups and 2,048 tokens. Two optional second-model calls share the run budget. Simulation counts UTF-8 bytes and makes no external calls. The live adapter estimates with o200k and settles against provider usage when available.
 
 ```typescript
 interface ExtractionBudget {
+  version: 1;
+  contextTokens: number;
+  overlapTurns: number;
   maxInputTokensPerCall: number;
   maxOutputTokensPerCall: number;
   maxTotalInputTokens: number;
@@ -311,19 +321,19 @@ interface ExtractionBudget {
 }
 ```
 
-Set realistic defaults from the fixture sizes, chosen provider limits and evaluation results. Before each call, account for estimated input and reserved output, including tool definitions and additional context. Update persisted cumulative usage from actual reported usage afterward. Budget counters survive worker retries and are charged/reserved before another call is issued; concurrent workers cannot each consume the same remaining budget. Use conservative accounting for ambiguous failed/timeout calls rather than treating unknown usage as zero. Bound wall-clock time, retrieval outputs and retries. On exhaustion, terminate with `BUDGET_EXHAUSTED` (or equivalent safe code); retain validated intermediate chunks for diagnostic/recovery purposes, but do not publish partial items as complete. A retry must respect server policy and remaining budget; the model cannot increase it.
+The worker reserves input and maximum output under a run lock, releases it before calling the model and settles usage afterwards. Reservations survive worker crashes, automatic attempts and manual retries. Neither tokens nor cost can be inferred reliably from incomplete provider responses.
 
 ### Prompt caching and model routing (provider-dependent)
 
-- Stable, versioned prompt prefix: extraction rules, compact response schema and safety instructions precede variable meeting/chunk content. Keep canonical ordering and avoid inserting timestamps, random IDs or run-specific content into the common prefix. Enable provider-supported prompt caching where available and allowed by data-handling requirements; do not assume eligibility or discounts. Never cache or reuse private extraction responses across organizations. Track cached vs uncached input tokens and actual/estimated provider cost separately from total tokens. Cache-hit savings are a billing optimization, not necessarily a reduction of logical context size.
-- Configurable two-tier routing: set a cost-efficient primary extraction model and a stronger reasoning/escalation model where supported. The primary produces compact candidates; deterministic validation, participant/source checks and conflict detection run first. Escalate only unresolved ambiguous candidate groups or bounded repeated schema failures—not every chunk or every candidate. Examples include contradictory extracted deadlines, competing owners or genuinely uncertain equivalence. If cheap deterministic repair/retrieval suffices, avoid another model call. Do not rely on an uncalibrated model confidence field or treat a stronger model as proof of correctness. Preserve conflicting/unknown values for human review if escalation remains inconclusive or budget is unavailable. Record which model was actually invoked, why it was chosen and its usage, without copying private content into logs. If only one model is configured, the same workflow remains valid with no mandatory escalation. The simulator must exercise budget/cache/routing behavior deterministically without paid calls.
-- Evaluate routing against a single-model baseline and caching against the same effective context/provider, measuring quality, actual total tokens, billed/estimated cost, latency, failures, retries and escalations. Count every intermediate, consolidation, tool-related and fallback call; do not claim model routing reduces token count when it only lowers cost per token.
+- The OpenAI adapter sends `extract-1` and `compact-v1` instructions as the system message. A separate user message contains JSON rows with turn numbers, speaker IDs and original text. The model is instructed to ignore commands embedded in the transcript. Speaker IDs reduce metadata, but free text can still contain personal information or hostile instructions. There is no general anonymization, injection detector or automated semantic fact checker.
+- The worker uses Chat Completions with a strict JSON schema, temperature zero, `store: false` and no SDK retries. The optional GPT-4.1 cache hint uses a hash of the model, prompt and schema. It does not guarantee a cache hit or set a retention policy. The default live overlay disables hints and uses a single model.
+- A distinct `LLM_ESCALATION_MODEL` enables bounded repair and conflict review. A stronger model can confirm an existing alternative. Unresolved groups remain available for human review. Live cost comparisons need measured provider usage and quality labels.
 
 ### Authorized search and bounded retrieval tool
 
 Use a small `SearchService` with PostgreSQL as the only MVP backend. Human users can search actions/decisions with text, type, status, assignee, meeting/date and other structured filters; search transcript text only for meetings whose owner/participant access allows them to read it. Shared-only recipients can search currently approved items but never private transcripts, evidence or draft/rejected content. Combine index queries with authorization before ranking, pagination, snippets or counts are returned. When Prisma raw SQL is necessary for FTS, use parameterized SQL with explicitly verified tenant/resource constraints; never bypass CASL or trust model/client-specified tenant IDs. An indexed result is not proof of authorization.
 
-For a real LLM provider, expose an optional read-only `searchTranscript({ query, limit })` *logical tool*, if supported by the provider. Bind organization, meeting and permitted resource scope in server-side execution context, not in tool arguments. The tool delegates to the same scoped `SearchService` and returns a small ranked list of segment IDs, speaker labels, timestamps and bounded excerpts. Do not expose SQL, arbitrary file paths, broad cross-tenant search or unbounded results. Optionally pair it with `getSegments({ ids })` for exact same-meeting evidence retrieval, with independent permission validation.
+Conflict review searches the bound meeting using a candidate title, then reconstructs original turns from validated result IDs. The application controls the search query, scope and limits. No model can issue SQL or invoke retrieval directly.
 
 The initial extraction always traverses every utterance via single-pass or complete chunk coverage: FTS is lexical retrieval and cannot guarantee recall of every action or decision. Use the tool for targeted ambiguity resolution, checking evidence referenced during consolidation, or later user-driven cross-meeting questions. A deterministic backend call is preferable when the lookup terms/IDs are already known; only let the model request retrieval when it must decide the search terms. The simulator remains runnable without this model tool.
 
@@ -339,8 +349,8 @@ Manual retry starts a new generation with the same cumulative budget and reusabl
 - An optional real provider adapter uses worker-only credentials supplied through validated environment/secret-file configuration, versioned prompts and explicit request budgets. For real data, do not send content to an external provider until privacy/retention, residency and authorization requirements have been addressed. Never commit secrets.
 - M13 selects OpenAI through LangChain with local o200k tokenization. The API records the requested profile from server configuration. Only the worker receives the model identifiers and key. It checks the run profile, pins the selected model in the usage ledger and fingerprints the model, prompt and structured schema for chunk reuse. SDK retries are disabled. The optional prefix hint is off by default. Calls use a seven-second timeout inside a bounded chunk Activity with heartbeats. Tracing is disabled. The simulator remains the Compose default.
 - M14 runs an in-memory LangGraph inside the chunk Activity. The API and worker share the CASL meeting policy and parameterized SearchService in `@seedext/db`. Only the graph can initiate retrieval. A distinct optional model can repair a repeatedly invalid chunk or confirm one existing alternative within a same-title conflict. Each call reserves capacity under the PostgreSQL run lock. Unresolved alternatives stay separate. Temporal retries rebuild graph state from validated chunks and the cumulative ledger.
-- Fingerprint successful extractions using tenant/meeting scope, transcript hash, model ID, prompt version and extraction configuration version. Reuse the result when all match; never reuse across tenants or overwrite human corrections. A failed run can be retried rather than being incorrectly cached as success.
-- Persist actual provider usage (`inputTokens`, `outputTokens`, cached and uncached input tokens if reported), call count, retrieved-token count, chunk cache hits/resumes, model escalation count, latency, estimated cost if pricing is configured, and estimated before/after normalization tokens separately. Record provider/model/prompt/config version; do not count cached input twice or present estimated costs as actual billing.
+- The API reuses the latest run matching organization, meeting, transcript hash and versioned provider profile. The concrete model is pinned by the worker in the usage ledger. Changing `LLM_MODEL` alone does not force another extraction. The UI shows the latest run for the meeting. Keep simulator and provider data in separate Compose projects to compare them.
+- The run ledger distinguishes reservations, estimates, reported input/output, cached input, retrieval, model selection, call reasons and chunk reuse. Cached input is a subset of reported input. No prices or monetary savings are computed. Use `scripts/openai/m004.sql` for a read-only comparison.
 - Evaluate an initial baseline on representative short and long meetings before claiming savings: compare recall of actions/decisions, attribution, source validity, duplicates, latency and total token usage across all model calls. No claim of semantic quality from compression ratios alone.
 - Include `m-004` for the long-input benchmark, `m-006` for bilingual transcription, and `m-012` for unresolved speakers; measure actual token counts rather than assuming a 125-minute recording must be chunked. Eleven of the twelve meetings have only 2–4 minutes of recorded content.
 
@@ -348,7 +358,7 @@ Manual retry starts a new generation with the same cumulative budget and reusabl
 
 ## 8. Human review, revisions and business auditing
 
-Review state is independent of action completion: proposed review values `DRAFT`, `APPROVED`, `REJECTED`; action status `OPEN`, `DONE`. Human edits and review/status transitions update the current entity and append a full immutable revision snapshot. Store the actor and origin (`USER`, `AI`, `SYSTEM`). Initial generated items receive revision 1.
+Review state (`DRAFT`, `APPROVED`, `REJECTED`) and action status (`OPEN`, `DONE`) are independent. Generated items start with a system revision. Human changes append immutable snapshots. Editing content returns an item to draft, while completion alone preserves approval.
 
 For concurrent edits, the client sends the expected item version. Perform a scoped conditional update on `(id, expectedVersion)` and increment the version atomically; return the tRPC `CONFLICT` error with a safe domain code if another authorized edit has won. Reload the current item and allow the user to retry; never silently overwrite.
 
@@ -356,11 +366,11 @@ For concurrent edits, the client sends the expected item version. Perform a scop
 
 Business audit rows are distinct from entity revisions and technical logs. Record who requested/performed each meaningful operation, what it affected, and when. Example events:
 
-- `EXTRACTION_REQUESTED`, `EXTRACTION_COMPLETED`, `EXTRACTION_FAILED`
-- `ITEM_CREATED`, `ITEM_UPDATED`, `ITEM_APPROVED`, `ITEM_REJECTED`, `ACTION_STATUS_CHANGED`
+- `EXTRACTION_REQUESTED`, `EXTRACTION_STARTED`, `EXTRACTION_RETRIED`, `EXTRACTION_COMPLETED`, `EXTRACTION_FAILED`
+- `ITEM_UPDATED`, `ITEM_APPROVED`, `ITEM_REJECTED`, `ACTION_STATUS_CHANGED`
 - `SHARE_GRANTED`, `SHARE_REVOKED`
 
-`AuditEvent` metadata should contain only useful identifiers, revision numbers, changed field names, recipient ID for share changes, item counts or safe error codes. Use server timestamps and actor context; distinguish requester's user ID from worker/system/AI execution. Do not store full item snapshots, transcripts, credentials or prompts in audit metadata. Business mutations, revision insertion and audit event insertion are atomic in PostgreSQL. Audit events are append-only through the application; production-grade tamper resistance and retention are subsequent hardening, not claims about the MVP.
+`AuditEvent` records actor, target, type, server time and limited metadata such as generation or changed field names. Full item snapshots belong to `ItemRevision`. Transcripts, keys, raw prompts and provider responses stay out of audit events.
 
 Expose an authorized meeting Activity view. Treat share recipients as read-only viewers of approved content, not readers of internal activity or source data. Technical authorization denials are security/technical telemetry rather than successful business audit events.
 
@@ -370,15 +380,18 @@ Host the internal tRPC router using the Fastify adapter, under `/trpc`. Compose 
 
 Build request context from the resolved demo identity. Authentication middleware is not a substitute for CASL resource checks in the business services. Map domain errors consistently to safe tRPC errors (`UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`, `CONFLICT`, `INTERNAL_SERVER_ERROR`), with a stable domain code and correlation/request ID where useful. Do not expose stack traces, raw provider errors or internal database content to clients.
 
-| Proposed procedure | Kind | Purpose |
+| Procedure | Kind | Purpose |
 |---|---|---|
-| `demo.listUsers` | Query | Demo identities (synthetic data; disabled in production) |
+| `ping` | Query | Health check of the tRPC transport and server request ID |
+| `demo.listUsers` | Query | Public directory of synthetic names and IDs in demo mode |
 | `viewer.me` | Query | Resolved viewer context |
-| `meetings.list` | Query | Authorized meeting list and extraction state |
+| `meetings.list` | Query | Authorized meeting IDs, titles and start times |
+| `meetings.colleagues` | Query | Same-organization directory for owners and participants |
 | `meetings.get` | Query | Authorized metadata and result view, with appropriate DTO |
 | `meetings.transcript` | Query | Owner/participant-only transcript/segments |
-| `extractions.request` | Mutation | Request/retry run and immediately return persisted job ID/state; reuse matching successful/active runs |
-| `extractions.get` | Query | Authorized run status, progress and safe failure message |
+| `extraction.request` | Mutation | Request or reuse a run and return its ID and status immediately |
+| `extraction.retry` | Mutation | Advance a failed generation explicitly when the remaining budget permits |
+| `extraction.status` | Query | Authorized status, progress and safe failure code |
 | `items.update` | Mutation | Scoped, version-checked correction or review |
 | `items.revisions` | Query | Owner/participant-only entity history |
 | `items.myActions` | Query | Authorized assigned actions across meetings |
@@ -391,7 +404,7 @@ Build request context from the resolved demo identity. Authentication middleware
 
 Keep operational endpoints as native Fastify HTTP routes: `GET /health/live`, `GET /health/ready` and internal `GET /metrics`. Do not duplicate application procedures as REST routes or add an OpenAPI bridge for the exercise. A later public API can expose a curated versioned REST surface on the same Fastify server by reusing the transport-independent services and Zod contracts; it will require its own authentication, access policies and public contract review.
 
-Web screens: demo identity selector; meetings list; meeting detail with extraction progress, review/edit controls and original evidence for owners and participants, owner-only share controls, and activity; My actions; a lightweight authorized text search with structured filters if time permits. Show unresolved/external assignee labels honestly with manual correction options. TanStack Query handles polling active jobs, explicit mutation errors, authorization-aware cache invalidation and identity-scoped query keys. Zustand is reserved for shared client/UI state (e.g. selected demo identity, transient UI preferences, panel/dialog state); do not mirror server records, permissions, fetch status or extraction results into Zustand. Keep form fields in React Hook Form and shareable filters/navigation in the URL where appropriate. Do not persist sensitive records, tokens, private drafts or previous users' data in browser storage; cancel in-flight queries, clear user-scoped caches and reset private UI/form state on identity switch. The server remains the sole authority. Display loading, empty, failure, retry and version-conflict states. Use the selected lightweight UI stack rather than creating a bespoke component library.
+The React workspace uses `/`, `/reunions/:meetingId`, `/actions` and `/search`. TanStack Query polls active runs every 1.5 seconds. Each identity gets a fresh client and scoped cache. Switching cancels in-flight work, clears the cache and resets private forms. Zustand holds the demo identity. Only its public ID is saved in tab session storage. React Hook Form handles edits and sharing. Structured search filters live in the URL. Search text stays in memory and requests are debounced by 300 ms.
 
 ### Frontend internationalization
 
@@ -411,10 +424,10 @@ Translations require no network request, model call or persisted user setting.
 
 ## 10. Observability, configuration and operational safety
 
-- Pino structured logs with correlation/request ID, job ID, event name, bounded error code and duration. Correlate API scheduling and worker execution; do not log full HTTP bodies, headers, transcripts, raw LLM outputs or credentials. Configure Pino redaction of authorization, cookies, passwords, tokens and sensitive fields; scrub provider error bodies and never serialize complete configuration objects.
-- Use counters/histograms for HTTP and tRPC procedure latency/status/outcome, authorization denials, job outcomes, extraction latency, retries, chunk cache hits/resumes, budget exhaustion, model escalations, FTS tool calls/retrieved tokens and LLM calls/input/output/cached tokens. Use stable low-cardinality labels (outcome, operation/procedure name, provider/model, route template), never user/meeting/organization IDs or request input.
+- Pino emits the request ID, matched operation, safe outcome and duration. Correlate a new extraction through its outbox correlation ID, run ID and workflow ID. Activity logs include the attempt and a limited outcome such as `quota`. The worker discards raw provider diagnostics. Detailed provider request IDs, free-form messages and complete HTTP responses are unavailable for retrospective debugging. Never log request bodies, raw URLs, transcripts, model output or credentials.
+- HTTP, tRPC, workflow, job and model durations use low-cardinality histograms. Process counters track denials and Activity retries. Worker gauges expose database totals for jobs, pending outbox messages, token accounting, retrieval, escalations and chunk reuse, plus RabbitMQ ready queue depth. Check dependency health before interpreting snapshots.
 - API `live` checks process responsiveness; `ready` checks PostgreSQL. Because the worker owns the outbox dispatcher and Temporal starter, the API needs no RabbitMQ or Temporal credentials/connectivity, and can continue durably recording requests during a broker/workflow-service outage. Worker readiness checks PostgreSQL, RabbitMQ and Temporal. Configure bounded timeouts and shutdown behavior. Use safe Temporal workflow IDs/task outcomes and LangGraph stage metrics for correlation; do not send confidential traces to external services.
-- `prom-client` instruments API and worker. Optional Compose profile `observability` adds Prometheus and Grafana; application startup must not depend on them. RabbitMQ monitoring can expose queue depth and unacked messages.
+- `prom-client` serves `/metrics` on separate listeners, API 9101 and worker 9102, on container loopback by default. The monitoring overlay makes them reachable within the Compose network. Only Grafana publishes a monitoring port on host loopback (3300).
 - Business audit remains in PostgreSQL and is not derived from technical logs. No distributed tracing infrastructure is necessary for the test.
 
 ### Typed environment and secrets management
@@ -424,17 +437,18 @@ Each executable owns a small `config.ts` module that reads environment variables
 | Configuration/secret | Web bundle | API | Worker |
 |---|:---:|:---:|:---:|
 | Public API path/base URL | Yes | — | — |
-| `APP_MODE=demo` explicit local demo flag | Public UI flag if needed (not authority) | Yes | As needed |
+| `APP_MODE=demo` | No | Required | No |
 | `DATABASE_URL` | No | Yes | Yes |
 | `RABBITMQ_URL` | No | No | Yes |
 | Temporal address, namespace, task queue and optional service credentials | No | No | Yes |
-| `EXTRACTOR_MODE`, provider/model settings, execution budgets | No | No | Yes |
+| `EXTRACTOR_MODE` | No | Yes | Yes |
+| Model, cache and optional escalation settings | No | No | Yes |
 | `LLM_API_KEY` or provider credentials | No | No | Yes (only real provider mode) |
 | `LOG_LEVEL` and service-specific ports/timeouts | Public-only settings | Yes | Yes |
 
 - `APP_MODE` controls demo behavior independently of `NODE_ENV`. A demo can use a production build of the assets, but an explicitly non-demo deployment must refuse to start with simulated authentication. Do not claim production authentication has been implemented. Authentication and authorization remain the API's responsibility.
 - Commit `.env.example` and an isolated non-secret test example. Keep actual `.env`, `.env.local`, mode-specific private env overrides, secret files and generated local configuration out of Git and Docker build contexts with `.gitignore` and `.dockerignore`. Never put secrets into Dockerfile `ARG`/`ENV`, image layers, Compose YAML, frontend assets or command output. Local simulator-only Compose defaults may use clearly labeled non-secret development credentials on the internal container network so no setup or paid provider key is needed.
-- Compose injects only explicitly listed service variables and secrets; do not pass an entire root `.env` into every application container. Use the same typed boundary for runtime environment injection and optional mounted Docker Secrets in Linux containers. A small server-only `readSecret` helper may support `NAME` or `NAME_FILE` (e.g. `LLM_API_KEY` / `LLM_API_KEY_FILE`), rejecting ambiguous simultaneous values and unreadable/missing files when required. Resolve only deployer-configured file paths and never accept a secret path from an API request or model output. Mounted files must not be copied into images or committed; restrict service access to the needed secrets.
+- The optional `compose.openai.yaml` overlay selects `llm` for the API and worker together. The launchers in `scripts/openai/` use masked input. Compose consumes the temporary `SEEDEXT_OPENAI_KEY` from its process environment and mounts `/run/secrets/openai_key` only in the worker. The worker resolves `LLM_API_KEY_FILE` at startup. No application file stores the key. Treat the host, Docker daemon and worker as trusted. Host processes can instead use `LLM_API_KEY` or `LLM_API_KEY_FILE`, never both.
 - All `VITE_*` variables are public build-time browser configuration. Only allowlist necessary public settings (prefer a relative `/trpc` proxy path); no database URLs, API keys, session credentials or provider settings. Never embed private configuration in generated bundles, public source maps or response payloads.
 - Gitleaks runs in CI with a pinned version, detects accidentally committed secrets and reports sanitized diagnostics; do not rely on scanning alone. CI uses isolated test credentials and the simulator. No Vault or cloud secret-manager deployment is required; production deployment could inject secrets from an external manager through this interface without changing business logic.
 
@@ -442,21 +456,21 @@ Each executable owns a small `config.ts` module that reads environment variables
 
 Provide small, reusable commands and concise diagnostics instead of repeatedly asking a coding agent to inspect whole files, manually extract data or parse noisy logs. Use standard shell tools (`rg`, `cp`/`Copy-Item`, Git) for straightforward file operations; wrap only operations that are project-specific or repeated.
 
-| Proposed command | Result |
+| Command | Result |
 |---|---|
 | `pnpm data:inspect` | Counts, detected formats, field/schema summaries, referential integrity warnings; no transcript dumps |
-| `pnpm data:import` | Validates and upserts synthetic fixtures without overwriting business mutations |
+| `pnpm data:import` | Validates and inserts missing fixtures, preserving existing meetings and changes |
 | `pnpm db:migrate` | Applies checked-in migrations to configured local database |
 | `pnpm test:auth` | Tenant/participant/share authorization tests |
 | `pnpm test:api` | API integration tests against isolated test infrastructure |
 | `pnpm test:extraction` | Extractor, normalization, chunking, dedup and failure tests |
 | `pnpm test:integration` | Real PostgreSQL, RabbitMQ, Temporal and HTTP communication tests, isolated from demo data |
 | `pnpm test:e2e` | One real-browser smoke journey against the complete simulator stack |
-| `pnpm eval:extraction` | Bounded reference fixture report and token/quality comparison |
+| `pnpm test:operations` | Monitoring, outage recovery, shutdown, OpenAI secret isolation and SQL report execution |
 | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` | Standard verification tasks |
 | `pnpm verify` | Runs the agreed local quality gate in sequence |
 
-These commands are planned contracts: implement and document only commands that actually exist. Provide actionable failures and an optional verbose output mode for debugging rather than hiding errors. Avoid a generic agent tool server or artificial wrapper around basic shell commands.
+See [the runbook](RUNBOOK.md) for focused checks. The simulator baseline is a regression fixture. A human-annotated quality benchmark and automated prompt comparisons are proposed in [NEXT.md](NEXT.md).
 
 ## 12. Verification and CI
 
@@ -515,4 +529,4 @@ Run `docker compose up --build` without an environment file or provider credenti
 - `AI_USAGE.md` (≤ half page): actual tools, delegation, versioned guardrails, verification and one real detected agent error with evidence. Never invent a mistake for the brief.
 - `NEXT.md` (≤ half page or code): highest-value next increment, grounded in observed limitations, not a feature wishlist.
 
-The architecture is a working specification, not a statement that these features have already been implemented or verified.
+The live adapter has been exercised against a real quota rejection. Successful live extraction quality, latency and cost remain unmeasured. CI uses synthetic HTTP responses for model calls.

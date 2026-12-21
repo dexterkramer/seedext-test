@@ -1,6 +1,7 @@
 import { runStatus } from '../packages/contracts/src/extraction.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -206,5 +207,62 @@ test(
         );
       assert.equal(compose('ps', '-a', '--format', '{{.ExitCode}}', service), '0');
     }
+    await t.test(
+      'OpenAI overlay selects both profiles and mounts a synthetic key only in the worker',
+      () => {
+        const options = [
+          'compose',
+          '-p',
+          project,
+          '-f',
+          'compose.yaml',
+          '-f',
+          'compose.openai.yaml',
+        ];
+        const env = { ...process.env, SEEDEXT_OPENAI_KEY: canary };
+        const run = (...args: string[]) =>
+          execFileSync('docker', [...options, ...args], { env, encoding: 'utf8', timeout: 60000 });
+        const config = run('config', '--format', 'json');
+        assert.ok(!config.includes(canary));
+        const { services } = JSON.parse(config);
+        assert.equal(services.api.environment.EXTRACTOR_MODE, 'llm');
+        assert.equal(services.worker.environment.EXTRACTOR_MODE, 'llm');
+        for (const [name, service] of Object.entries(services)) {
+          if (name !== 'worker') assert.ok(!Object.hasOwn(service as object, 'secrets'));
+        }
+        // Run only the compiled config reader. No workflow or model client starts.
+        const check = `
+        import { workerConfig } from './apps/worker/dist/config.js';
+        const c = workerConfig(process.env);
+        if (c.EXTRACTOR_MODE !== 'llm' || c.LLM_MODEL !== 'gpt-4.1-mini' ||
+            !c.LLM_API_KEY.startsWith('private-canary-') ||
+            process.env.SEEDEXT_OPENAI_KEY || process.env.LLM_API_KEY) process.exit(1);
+        console.log('mounted');
+      `;
+        assert.equal(
+          run(
+            'run',
+            '--rm',
+            '--no-deps',
+            '-T',
+            'worker',
+            'node',
+            '--input-type=module',
+            '-e',
+            check,
+          ).trim(),
+          'mounted',
+        );
+        execFileSync(
+          'docker',
+          [...options, 'exec', '-T', 'postgres', 'psql', '-U', 'seedext', '-d', 'seedext'],
+          {
+            env,
+            input: readFileSync('scripts/openai/m004.sql'),
+            timeout: 15000,
+          },
+        );
+      },
+    );
   },
 );

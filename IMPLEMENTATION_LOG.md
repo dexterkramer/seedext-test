@@ -602,3 +602,22 @@ access for drafts. Assignment alone confers no rights.
   or skips. OpenAI responses were simulated for regression testing. No
   live re-extraction, deployment or hosted CI run. The existing Vite
   bundle warning remains. No schema migration or new dependency.
+
+## M16 follow-up — 2026-12-21 — OpenAI setup and documentation verified
+
+- Aligned the architecture with the shipped workflow, provider safeguards,
+  usage accounting and remaining prompt evaluation gaps. Updated NEXT,
+  README and the runbook. Added optional Compose settings, masked PowerShell
+  and Bash prompts and a read-only m-004 usage report. The default stays
+  simulated. No live project, provider credential or fixture was changed.
+- Five launcher scenarios passed on PowerShell 5.1, PowerShell 7 and Git
+  Bash on Windows with a Docker stand-in. I corrected a variable scope
+  error in the PowerShell test harness. Checked 18 local documentation links.
+- `pnpm data:inspect` and `pnpm verify` passed 4 fixture checks, 105 Vitest
+  tests, the asset check, types, lint and 7 builds. `pnpm test:integration`
+  passed 85 Node and 1 React test with PostgreSQL, RabbitMQ and Temporal.
+  `pnpm test:operations` passed both checks including the real Docker
+  worker mount with a synthetic secret and SQL execution on PostgreSQL.
+  `pnpm test:e2e` passed the Chrome simulator journey. No final failures
+  or skips. The Vite bundle warning remains. Native macOS, live model
+  inference and hosted CI were not exercised.

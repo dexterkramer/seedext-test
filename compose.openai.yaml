@@ -1,0 +1,16 @@
+# Explicit opt-in. The API selects the profile. Only the worker gets the secret.
+services:
+  api:
+    environment:
+      EXTRACTOR_MODE: llm
+  worker:
+    environment:
+      EXTRACTOR_MODE: llm
+      LLM_MODEL: gpt-4.1-mini
+      LLM_PROMPT_CACHE: 'off'
+      LLM_API_KEY_FILE: /run/secrets/openai_key
+    secrets:
+      - openai_key
+secrets:
+  openai_key:
+    environment: SEEDEXT_OPENAI_KEY
