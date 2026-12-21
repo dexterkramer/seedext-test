@@ -15,7 +15,8 @@ const unique = (ids) => assert.equal(new Set(ids).size, ids.length);
 
 test('repository references and private file exclusion from the index', () => {
   for (const path of ['AGENTS.md', 'ARCHITECTURE.md', 'IMPLEMENTATION_PLAN.md',
-    'IMPLEMENTATION_LOG.md', root + 'README.md']) {
+    'IMPLEMENTATION_LOG.md', 'README.md', 'DECISIONS.md', 'AI_USAGE.md',
+    'NEXT.md', 'RUNBOOK.md', root + 'README.md']) {
     assert.ok(statSync(path).size > 0, path);
   }
   const email = 'RECRUITMENT_EMAIL.md';

@@ -501,7 +501,7 @@ Prioritize the secure, working vertical slice and one-command startup. Integrate
 
 ### Start command
 
-The required clean-start path is `docker compose up --build`, with no mandatory `.env` creation or provider secret in simulated demo mode. It should initialize the application and separate Temporal persistence databases, apply application migrations, seed only missing fixtures, wait for required dependency health, and start web/API/worker/RabbitMQ/Temporal. Document exposed local ports, optional real-provider secret/environment overrides, demo-only authentication, and teardown behavior, including the distinction between ordinary stop and an explicit destructive data reset. Optional monitoring: `docker compose --profile observability up --build`.
+Run `docker compose up --build` without an environment file or provider credentials. Compose starts the Temporal development server with its own persistent SQLite volume. The initializer applies PostgreSQL migrations and imports missing fixtures before the API and worker start. See the [README](README.md) for the local demo and the [runbook](RUNBOOK.md) for configuration. Optional monitoring uses `docker compose -f compose.yaml -f compose.observability.yaml --profile observability up --build`.
 
 ### Deliverables
 

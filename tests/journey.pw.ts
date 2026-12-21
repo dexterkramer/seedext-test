@@ -21,6 +21,26 @@ let base: string;
 test.beforeAll(() => {
   test.setTimeout(660000);
   compose('up', '--build', '--wait', '--wait-timeout', '160');
+  const init = compose('logs', '--no-log-prefix', 'init');
+  expect(init).toContain('Database migrations applied');
+  const report = init.split(/\r?\n/).find((line) => line.startsWith('{'));
+  expect(JSON.parse(report ?? 'null')).toEqual({
+    organizations: 2,
+    users: 22,
+    meetings: 12,
+    createdMeetings: 12,
+    turns: 1435,
+    validGrants: 10,
+    rejected: [{ meetingId: 'm-010', recipientId: 'u-103', reason: 'cross-organization' }],
+  });
+  const worker = compose('logs', '--no-log-prefix', 'worker');
+  expect(
+    worker
+      .split(/\r?\n/)
+      .some(
+        (line) => line.includes('"event":"worker.ready"') && line.includes('"mode":"simulated"'),
+      ),
+  ).toBe(true);
   const host = compose('port', 'web', '4173');
   expect(host).toMatch(/^127\.0\.0\.1:\d+$/);
   base = 'http://' + host;

@@ -546,3 +546,32 @@ access for drafts. Assignment alone confers no rights.
   and gauges can be stale during outages. Vite still warns on bundle size.
   No live provider calls or hosted CI run. Cold Docker builds and time
   remaining for M16 are delivery risks. No scope changes.
+
+## M16 — 2026-12-21 — Local submission gate passed
+
+- Shortened the README to the local start, role-switching demo, limitations
+  and checks. Moved detailed instructions to RUNBOOK.md and corrected the
+  monitoring command in ARCHITECTURE.md. Added DECISIONS.md, AI_USAGE.md
+  and NEXT.md. All nine local Markdown links resolved.
+- Extended repository checks to require the submission documents. Added
+  clean migration, full import and simulated worker checks to Playwright.
+  CI now runs the fixture report and allows 35 minutes for cold builds,
+  isolated services and the browser. No application behavior changed.
+- `pnpm install --frozen-lockfile` and `pnpm data:inspect` passed. Original
+  16 files intact, 1,435 turns and the expected single invalid grant.
+  `pnpm test:integration` passed 83 Node checks and 1 French React test
+  with HTTP, PostgreSQL, RabbitMQ, Temporal and fake model HTTP responses.
+  Reviewed all 19 existing commits. Gitleaks v8.24.3 found no leaks.
+- `pnpm test:operations` passed 1 monitoring, outage, recovery and SIGTERM
+  test with Grafana and Prometheus. `pnpm test:e2e` passed 1 Chrome
+  journey on an isolated `docker compose up --build --wait` with fresh
+  volumes. Verified migrations, 12 new meetings, 10 valid grants, simulated
+  worker, evidence, edit conflict, approval, role changes, restricted
+  search, revocation and cross-tenant denial. No monitoring required.
+- Repeated `pnpm data:inspect` and `pnpm verify` after the final test and
+  documentation changes. Passed 4 repository and fixture checks, 100
+  Vitest tests, 1 production asset check, types, lint, formatting and all
+  7 builds. No failed or skipped checks. No approved scope changes.
+  Vite still warns about bundle size. Hosted CI and live providers were
+  not run. Demo identities are local only. Submission remains with the
+  candidate before noon Paris time.
