@@ -3,7 +3,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReviewItem, UpdateInput, publishedItem } from '@seedext/contracts';
+import { toast } from 'sonner';
+import type { CreateInput, ReviewItem, UpdateInput, publishedItem } from '@seedext/contracts';
 import { Check, PencilLine, Quote, X } from 'lucide-react';
 import { cancellable, useTRPC } from './api';
 import { t } from './i18n';
@@ -78,16 +79,20 @@ const fields = z
 function Editor({
   meetingId,
   item,
+  kind,
   save,
   cancel,
   disabled,
-}: Props & {
-  save: (change: UpdateInput['change']) => void;
+}: {
+  meetingId: string;
+  item?: ReviewItem;
+  kind: ReviewItem['kind'];
+  save: (fields: CreateInput['fields']) => void;
   cancel: () => void;
   disabled: boolean;
 }) {
-  const action = item.kind === 'ACTION';
-  const a = action ? item.assignee : null;
+  const action = kind === 'ACTION';
+  const a = item?.kind === 'ACTION' ? item.assignee : null;
   const members = useColleagues(meetingId, action);
   const {
     register,
@@ -97,9 +102,9 @@ function Editor({
   } = useForm<z.infer<typeof fields>>({
     resolver: zodResolver(fields),
     defaultValues: {
-      title: item.title,
-      description: item.description ?? '',
-      due: action ? (item.dueDate ?? '') : '',
+      title: item?.title ?? '',
+      description: item?.description ?? '',
+      due: item?.kind === 'ACTION' ? (item.dueDate ?? '') : '',
       person: a ? ('userId' in a ? a.userId : 'label') : '',
       label: a && 'label' in a ? a.label : '',
     },
@@ -108,7 +113,7 @@ function Editor({
     return (
       <>
         <LoadError label={t.team.error} retry={members.refetch} />
-        <button className="compact" onClick={cancel}>
+        <button className="compact" disabled={!item && disabled} onClick={cancel}>
           {t.work.cancel}
         </button>
       </>
@@ -120,9 +125,8 @@ function Editor({
       noValidate
       onSubmit={handleSubmit((values) => {
         const common = { title: values.title, description: values.description || null };
-        save({
-          type: 'edit',
-          fields: action
+        save(
+          action
             ? {
                 ...common,
                 kind: 'ACTION',
@@ -135,7 +139,7 @@ function Editor({
                       : null,
               }
             : { ...common, kind: 'DECISION' },
-        });
+        );
       })}
     >
       <label>
@@ -189,12 +193,12 @@ function Editor({
           {t.work.invalid}
         </p>
       )}
-      <p className="text-xs text-muted">{t.work.warning}</p>
+      <p className="text-xs text-muted">{item ? t.work.warning : t.work.newHint}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={disabled}>
-          {t.work.save}
+          {item ? t.work.save : t.work.create}
         </Button>
-        <button type="button" className="compact" onClick={cancel}>
+        <button type="button" className="compact" disabled={!item && disabled} onClick={cancel}>
           {t.work.cancel}
         </button>
       </div>
@@ -202,21 +206,71 @@ function Editor({
   );
 }
 
-export function Review({ meetingId, item }: Props) {
+function useRefreshItems(meetingId: string) {
   const api = useTRPC();
   const cache = useQueryClient();
-  // Keep the version seen when editing began, even if a focus refetch updates the card.
-  const [editing, setEditing] = useState<ReviewItem>();
-  const [show, setShow] = useState(false);
-  const update = useMutation(api.items.update.mutationOptions());
-  const conflict = update.error?.data?.code === 'CONFLICT';
-  async function refresh() {
+  return async () => {
     await Promise.all([
       cache.invalidateQueries({ queryKey: api.meetings.get.queryKey({ meetingId }) }),
       cache.invalidateQueries({ queryKey: api.meetings.activity.queryKey({ meetingId }) }),
       cache.invalidateQueries({ queryKey: api.items.myActions.queryKey() }),
     ]);
-  }
+  };
+}
+
+export type Draft = { kind: ReviewItem['kind']; segmentId?: string };
+export function NewItem({
+  meetingId,
+  draft,
+  close,
+}: {
+  meetingId: string;
+  draft: Draft;
+  close: () => void;
+}) {
+  const api = useTRPC();
+  const refresh = useRefreshItems(meetingId);
+  const create = useMutation(api.items.create.mutationOptions());
+  return (
+    <section className="my-4 rounded-xl border border-line bg-white p-4">
+      <h4 className="font-semibold">
+        {draft.kind === 'ACTION' ? t.work.addAction : t.work.addDecision}
+      </h4>
+      <Editor
+        meetingId={meetingId}
+        kind={draft.kind}
+        disabled={create.isPending}
+        cancel={close}
+        save={(fields) =>
+          create.mutate(
+            { meetingId, fields, segmentId: draft.segmentId },
+            {
+              onSuccess: () => {
+                close();
+                toast.success(t.work.created);
+                void refresh();
+              },
+            },
+          )
+        }
+      />
+      {create.isError && (
+        <p role="alert" className="mt-2 text-sm text-red-800">
+          {t.work.error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function Review({ meetingId, item }: Props) {
+  const api = useTRPC();
+  const refresh = useRefreshItems(meetingId);
+  // Keep the version seen when editing began, even if a focus refetch updates the card.
+  const [editing, setEditing] = useState<ReviewItem>();
+  const [show, setShow] = useState(false);
+  const update = useMutation(api.items.update.mutationOptions());
+  const conflict = update.error?.data?.code === 'CONFLICT';
   function close() {
     setEditing(undefined);
     update.reset();
@@ -245,7 +299,8 @@ export function Review({ meetingId, item }: Props) {
         <Editor
           meetingId={meetingId}
           item={editing}
-          save={submit}
+          kind={editing.kind}
+          save={(fields) => submit({ type: 'edit', fields })}
           cancel={close}
           disabled={update.isPending || conflict}
         />

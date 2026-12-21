@@ -1,7 +1,7 @@
-import { revision, type UpdateInput, type Viewer } from '@seedext/contracts';
+import { revision, type CreateInput, type UpdateInput, type Viewer } from '@seedext/contracts';
 import type { Database, Prisma } from '@seedext/db';
 import { audit } from '../audit/events.js';
-import { DomainError, requireMember } from '../authorization/access.js';
+import { DomainError, requireMeeting, requireMember } from '../authorization/access.js';
 import { meetingWhere } from '../authorization/meeting.js';
 import { actionFields, publicFields, privateFields, snapshot } from './projection.js';
 
@@ -57,6 +57,70 @@ export async function myActions(db: Database, viewer: Viewer) {
 
 type Current = Prisma.MeetingItemGetPayload<{ select: typeof privateFields }>;
 
+async function assignment(
+  tx: Prisma.TransactionClient,
+  viewer: Viewer,
+  assignee: Extract<CreateInput['fields'], { kind: 'ACTION' }>['assignee'],
+) {
+  const assigneeUserId = assignee && 'userId' in assignee ? assignee.userId : null;
+  if (assigneeUserId) await requireMember(tx, viewer, assigneeUserId);
+  return { assigneeUserId, assigneeLabel: assignee && 'label' in assignee ? assignee.label : null };
+}
+
+export function createItem(
+  db: Database,
+  viewer: Viewer,
+  { meetingId, fields, segmentId }: CreateInput,
+) {
+  return db.$transaction(async (tx) => {
+    await requireMeeting(tx, viewer, meetingId, 'edit');
+    if (segmentId) {
+      const segment = await tx.transcriptSegment.findFirst({
+        where: { meetingId, id: segmentId, meeting: meetingWhere(viewer, 'edit', meetingId) },
+        select: { id: true },
+      });
+      if (!segment) throw new DomainError('BAD_REQUEST');
+    }
+    const organizationId = viewer.organizationId;
+    const row = await tx.meetingItem.create({
+      data: {
+        organizationId,
+        meetingId,
+        kind: fields.kind,
+        title: fields.title,
+        description: fields.description,
+        ...(fields.kind === 'ACTION'
+          ? {
+              actionStatus: 'OPEN',
+              dueDate: fields.dueDate ? new Date(fields.dueDate) : null,
+              ...(await assignment(tx, viewer, fields.assignee)),
+            }
+          : {}),
+        ...(segmentId ? { sources: { create: { segmentId } } } : {}),
+      },
+      select: privateFields,
+    });
+    const result = snapshot(row);
+    await tx.itemRevision.create({
+      data: {
+        organizationId,
+        itemId: row.id,
+        version: 1,
+        snapshot: result,
+        origin: 'USER',
+        actorId: viewer.id,
+      },
+    });
+    await audit(tx, viewer, meetingId, {
+      eventType: 'ITEM_CREATED',
+      targetType: 'ITEM',
+      targetId: row.id,
+      metadata: { version: 1 },
+    });
+    return result;
+  });
+}
+
 async function changes(
   tx: Prisma.TransactionClient,
   viewer: Viewer,
@@ -90,10 +154,7 @@ async function changes(
     if (fields.dueDate !== undefined)
       data.dueDate = fields.dueDate ? new Date(fields.dueDate) : null;
     if (fields.assignee !== undefined) {
-      const a = fields.assignee;
-      data.assigneeUserId = a && 'userId' in a ? a.userId : null;
-      data.assigneeLabel = a && 'label' in a ? a.label : null;
-      if (data.assigneeUserId) await requireMember(tx, viewer, data.assigneeUserId);
+      Object.assign(data, await assignment(tx, viewer, fields.assignee));
     }
   }
   return { eventType: 'ITEM_UPDATED', data } as const;

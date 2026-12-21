@@ -79,10 +79,21 @@ Run `pnpm test:api` to exercise review with deterministic actions and decisions 
 
 | tRPC procedure                                 | Who can use it       | Behavior                                                                                                                 |
 | ---------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `items.create`                                 | Owner or participant | Save a manual draft with optional evidence from a single turn                                                            |
 | `items.update`                                 | Owner or participant | Edit content, approve or reject a result, complete or reopen an action                                                   |
 | `items.revisions`, `meetings.activity`         | Owner or participant | Read item snapshots or meeting events                                                                                    |
 | `shares.list`, `shares.grant`, `shares.revoke` | Owner                | Manage results-only access for same-organization nonparticipants                                                         |
 | `items.myActions`                              | Selected viewer      | List assigned actions across accessible meetings, including drafts for owners and participants, excluding rejected items |
+
+To add a missed commitment, POST to `/trpc/items.create` with the selected demo identity and the meeting UUID. Omit `segmentId` for an unlinked draft. For a decision, use `DECISION` and omit assignment and due date. After an ambiguous network failure, reload the meeting before resubmitting to avoid duplicate drafts.
+
+```json
+{
+  "meetingId": "<meeting UUID>",
+  "segmentId": "s5",
+  "fields": { "kind": "ACTION", "title": "Send the team contribution" }
+}
+```
 
 Use the version returned by `meetings.get` as `expectedVersion` when posting JSON to `/trpc/items.update`. For example, replace the meeting UUID, item ID and version below with a current action.
 

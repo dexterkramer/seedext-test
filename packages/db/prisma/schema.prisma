@@ -239,7 +239,7 @@ model MeetingItem {
   id             String         @id @default(uuid())
   organizationId String
   meetingId      String
-  runId          String
+  runId          String?
   kind           ItemKind
   title          String
   description    String?
@@ -252,7 +252,7 @@ model MeetingItem {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   meeting        Meeting        @relation(fields: [organizationId, meetingId], references: [organizationId, id])
-  run            ExtractionRun  @relation(fields: [meetingId, runId], references: [meetingId, id])
+  run            ExtractionRun? @relation(fields: [meetingId, runId], references: [meetingId, id], onDelete: Restrict)
   assignee       User?          @relation(fields: [organizationId, assigneeUserId], references: [organizationId, id], onDelete: Restrict)
   sources        ItemSource[]
   revisions      ItemRevision[]

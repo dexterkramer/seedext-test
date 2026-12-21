@@ -29,7 +29,7 @@
   },
   "results": {
     "approved": "Résultats approuvés",
-    "heading": "Résultats de l’extraction",
+    "heading": "Éléments de la réunion",
     "empty": "Aucun résultat approuvé pour le moment.",
     "action": "Action",
     "decision": "Décision",
@@ -131,7 +131,15 @@
     "reopen": "Rouvrir",
     "conflict": "Cet élément a été modifié. Vos changements ne sont pas enregistrés. Copiez le texte à conserver avant de recharger.",
     "reload": "Abandonner et recharger",
-    "error": "Échec de l’enregistrement. Vérifiez votre connexion et réessayez."
+    "error": "Échec de l’enregistrement. Vérifiez votre connexion et réessayez.",
+    "addAction": "Ajouter une action",
+    "addDecision": "Ajouter une décision",
+    "create": "Enregistrer le brouillon",
+    "manual": "Ajout manuel",
+    "extracted": "Extraction",
+    "created": "Brouillon ajouté à la réunion.",
+    "newHint": "Seuls les éléments approuvés sont partagés. L’attribution ne donne aucun droit d’accès.",
+    "fromTurn": "Utiliser comme source"
   },
   "search": {
     "heading": "Rechercher",
@@ -165,6 +173,7 @@
     "ITEM_UPDATED": "Élément corrigé",
     "ITEM_APPROVED": "Élément approuvé",
     "ITEM_REJECTED": "Élément rejeté",
-    "ACTION_STATUS_CHANGED": "Statut de l’action modifié"
+    "ACTION_STATUS_CHANGED": "Statut de l’action modifié",
+    "ITEM_CREATED": "Brouillon ajouté manuellement"
   }
 }

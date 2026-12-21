@@ -29,7 +29,7 @@
   },
   "results": {
     "approved": "Approved results",
-    "heading": "Extraction results",
+    "heading": "Meeting items",
     "empty": "No approved results yet.",
     "action": "Action",
     "decision": "Decision",
@@ -131,7 +131,15 @@
     "reopen": "Reopen",
     "conflict": "Someone changed this item. Your changes were not saved. Copy any text you want to keep before reloading.",
     "reload": "Discard and reload",
-    "error": "Unable to save. Check your connection and try again."
+    "error": "Unable to save. Check your connection and try again.",
+    "addAction": "Add action",
+    "addDecision": "Add decision",
+    "create": "Save draft",
+    "manual": "Added manually",
+    "extracted": "Extracted",
+    "created": "Draft added to the meeting.",
+    "newHint": "Only approved items are shared. Assignment does not grant access.",
+    "fromTurn": "Use as source"
   },
   "search": {
     "heading": "Search",
@@ -165,6 +173,7 @@
     "ITEM_UPDATED": "Item corrected",
     "ITEM_APPROVED": "Item approved",
     "ITEM_REJECTED": "Item rejected",
-    "ACTION_STATUS_CHANGED": "Action status changed"
+    "ACTION_STATUS_CHANGED": "Action status changed",
+    "ITEM_CREATED": "Draft added manually"
   }
 }

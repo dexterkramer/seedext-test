@@ -21,6 +21,8 @@ const action = z.strictObject({
 const decision = z.strictObject({ ...content, kind: z.literal('DECISION') });
 export const publishedItem = z.discriminatedUnion('kind', [action, decision]);
 const review = {
+  // Revision snapshots written before manual creation always came from extraction.
+  creation: z.enum(['EXTRACTION', 'MANUAL']).default('EXTRACTION'),
   version: z.int().positive(),
   reviewState: z.enum(['DRAFT', 'APPROVED', 'REJECTED']),
   sourceSegmentIds: z.array(z.string()),
@@ -37,18 +39,28 @@ export const myAction = action.extend({
 
 export const itemInput = meetingInput.extend({ itemId });
 const textFields = {
-  title: z.string().trim().min(1).max(500).optional(),
+  title: z.string().trim().min(1).max(500),
   description: z.string().trim().max(5000).nullable().optional(),
 };
+const actionFields = z.strictObject({
+  kind: z.literal('ACTION'),
+  ...textFields,
+  assignee: assignee.optional(),
+  dueDate: dueDate.optional(),
+});
+const decisionFields = z.strictObject({ kind: z.literal('DECISION'), ...textFields });
+export const createInput = meetingInput.extend({
+  segmentId: z
+    .string()
+    .regex(/^s[1-9]\d{0,8}$/)
+    .optional(),
+  fields: z.discriminatedUnion('kind', [actionFields, decisionFields]),
+});
+export type CreateInput = z.infer<typeof createInput>;
 const edit = z
   .discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('ACTION'),
-      ...textFields,
-      assignee: assignee.optional(),
-      dueDate: dueDate.optional(),
-    }),
-    z.strictObject({ kind: z.literal('DECISION'), ...textFields }),
+    actionFields.partial({ title: true }),
+    decisionFields.partial({ title: true }),
   ])
   .refine((fields) => Object.keys(fields).length > 1);
 export const updateInput = itemInput.extend({

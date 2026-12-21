@@ -194,6 +194,7 @@ test('validates external assignments and clears private forms on a viewer change
                 version: 1,
                 dueDate: null,
                 assignee: { label: 'Supplier' },
+                creation: 'EXTRACTION',
                 sourceSegmentIds: [],
               },
             ],
@@ -243,4 +244,32 @@ test('switching identities cancels pending search terms before dispatch', async 
   } finally {
     vi.useRealTimers();
   }
+});
+
+test('manual draft survives a failed save and clears when switching to a shared viewer', async () => {
+  const paths = mount((path, id) => {
+    if (path === 'meetings.list') return [summary];
+    if (path === 'meetings.get')
+      return id === '00000000-0000-4000-8000-000000000101'
+        ? detail
+        : { ...summary, access: 'shared', results: [] };
+    if (path === 'meetings.transcript') return { segments: [] };
+    if (path === 'items.create') throw new Error('private-canary');
+    return null;
+  });
+  fireEvent.click(await screen.findByText('Add decision'));
+  fireEvent.click(screen.getByText('Save draft'));
+  await screen.findByRole('alert');
+  expect(paths).not.toContain('items.create');
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Private note' } });
+  fireEvent.click(screen.getByText('Save draft'));
+  await screen.findByText(/Unable to save/);
+  expect(screen.getByDisplayValue('Private note')).toBeTruthy();
+  expect(document.body.textContent).not.toContain('private-canary');
+  fireEvent.change(screen.getByLabelText('Demo user'), {
+    target: { value: '00000000-0000-4000-8000-000000000102' },
+  });
+  await screen.findByText('Read-only');
+  expect(screen.queryByDisplayValue('Private note')).toBeNull();
+  expect(screen.queryByText('Add decision')).toBeNull();
 });

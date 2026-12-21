@@ -20,6 +20,7 @@ export function http(base: string) {
   ): Promise<unknown> {
     const url = new URL('/trpc/' + path, base);
     const mutation = [
+      'items.create',
       'items.update',
       'shares.grant',
       'shares.revoke',
