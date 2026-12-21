@@ -664,3 +664,26 @@ access for drafts. Assignment alone confers no rights.
   and recipient isolation. No failures or skips. OpenAI used a fake HTTP
   transport in tests. No paid calls or hosted CI. The Vite bundle warning
   remains. Live quality and cost are still unmeasured.
+
+## M16 follow-up — 2026-12-21 — Bilingual prompt and backlog verified
+
+- Versioned the OpenAI prompt as `extract-2` for language switches within
+  and across turns. The compact schema and simulator are unchanged. Drain
+  old runs before upgrading both services. A local Node comparison using
+  `o200k_base` counted 86 then 112 system-message tokens, excluding schema,
+  transport and transcript. This is a tokenizer count, not measured billing.
+- The focused `m-006` test failed as expected before the change. After
+  `pnpm build:packages`, all 14 tests in `provider.test.ts` passed. The
+  fake HTTP transport verified all 28 turns, mixed-language context,
+  bilingual results and evidence mapping. Live quality remains unverified.
+- Added focused checks to AGENTS and deferred ideas to IDEA. Verified 32
+  local links. `pnpm data:inspect` and `pnpm verify` passed 4 fixture
+  checks, 108 Vitest tests, asset privacy, types, lint and all 7 builds.
+- I overlapped Docker suites. During the first `pnpm test:integration`,
+  the messaging environment missed its 90-second readiness deadline
+  (77 passed, 1 failed, React did not start). The precise cause is unknown.
+  The full isolated rerun passed 87 Node and 1 React test against real
+  PostgreSQL, RabbitMQ and Temporal with unchanged timeouts. Both Docker
+  checks in `pnpm test:operations` and the Chrome journey in `pnpm test:e2e`
+  passed. No final failures or skips. Vite still warns about bundle size.
+  No live inference, hosted CI, deployment or new submission archive.

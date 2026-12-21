@@ -1,6 +1,8 @@
 import { expect, test, vi } from 'vitest';
+import { semanticBudget } from '@seedext/db';
+import { loadFixtures } from '../../../../packages/db/src/fixtures.js';
 import { openAIExtractor, evidenceSchemas, promptPrefix } from './provider.js';
-import type { Line } from './core.js';
+import { compact, plan, resolve, type Line } from './core.js';
 
 const config = {
   LLM_API_KEY: 'synthetic-test-only',
@@ -80,6 +82,55 @@ test('LangChain sends one compact structured request per call with a reusable st
   expect(a.tools).toBeUndefined();
   expect(bodies[0]).not.toMatch(/organizationId|meetingId|userId|rationale|synthetic-test-only/);
   expect(extractor.counter.count('Hello')).toBe(1);
+});
+
+test('m-006 preserves code-switching within turns and links an English request to a French commitment', async () => {
+  const { segments } = loadFixtures().records.find((r) => r.meeting.id === 'm-006')!;
+  let system = '';
+  let rows: Line[] = [];
+  const extractor = openAIExtractor(config, async (_, init) => {
+    const { messages } = JSON.parse(String(init?.body));
+    system = messages[0].content;
+    rows = JSON.parse(messages[1].content);
+    return completion(
+      JSON.stringify({
+        actions: [
+          {
+            title: 'Envoyer notre partie du brouillon',
+            sources: [4, 5],
+            assignee: rows[4]![1],
+            dueDate: null,
+          },
+        ],
+        decisions: [{ title: 'Accept the sixty-forty split', sources: [6, 9] }],
+      }),
+    );
+  });
+  const chunks = plan(segments, semanticBudget, extractor.counter, extractor.provider);
+  expect(chunks).toHaveLength(1);
+  const chunk = chunks[0]!;
+  const result = await extractor.extract({ ...request, ...chunk });
+  // Keep the transcript and full prompt out of assertion diagnostics.
+  expect(system.includes('within a turn')).toBe(true);
+  expect(system.includes('across languages')).toBe(true);
+  expect(system.includes('language of each commitment or decision')).toBe(true);
+  expect(system.includes('Never translate evidence')).toBe(true);
+  expect(rows).toHaveLength(segments.length);
+  expect(
+    rows.every(([position, , text], i) => position === i + 1 && text === segments[i]!.text),
+  ).toBe(true);
+  expect(rows[4]![2].includes('Friday') && rows[4]![2].includes('vendredi')).toBe(true);
+  expect(segments[4]!.userId).toBeTruthy();
+  expect(resolve(chunk, compact.parse(result.output))).toMatchObject([
+    {
+      kind: 'ACTION',
+      title: 'Envoyer notre partie du brouillon',
+      segmentIds: ['s4', 's5'],
+      assigneeUserId: segments[4]!.userId,
+      dueDate: null,
+    },
+    { kind: 'DECISION', title: 'Accept the sixty-forty split', segmentIds: ['s6', 's9'] },
+  ]);
 });
 
 test.each([

@@ -63,6 +63,8 @@ The worker reserves input and output in PostgreSQL before a call and releases th
 
 Retries reuse only valid chunks matching the exact input, speaker mapping, run, tenant, meeting, transcript hash, counter, prompt/schema, model and configuration. Exact duplicates combine evidence. Unresolved assignments or dates stay separate for review. Truncated or invalid output cannot become a completed artifact. Only finalization publishes drafts. Exhausting a required extraction budget stops the run with `BUDGET_EXHAUSTED` and disables retry. An ordinary failure can be retried within the remaining budget.
 
+**OpenAI prompt upgrades.** Finish active runs and any intended retries before moving from `extract-1` to `extract-2`. Deploy the API and worker together. The new profile cannot resume old runs. Existing results remain visible. To try the bilingual prompt, select a meeting without a prior run or use a fresh live project as described in the [OpenAI guide](README.md#optional-openai-extraction). The simulator still uses `rules-1`.
+
 ### Bounded model routing
 
 LangGraph runs inside a Temporal Activity without a separate checkpoint store. PostgreSQL holds validated chunks and cumulative reservations across retries. The primary model processes every turn. After two invalid structured results on the same chunk, a configured second model can retry that chunk. Transport errors and truncation keep their existing Temporal retry path.

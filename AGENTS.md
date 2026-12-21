@@ -6,6 +6,12 @@ Implement a narrow, reliable full-stack application that extracts reviewable act
 
 Read `ARCHITECTURE.md` for the agreed system design, actual dataset findings, permission matrix and deferred scope. Read `IMPLEMENTATION_PLAN.md` and work only on the current explicitly agreed milestone. Read the local `RECRUITMENT_EMAIL.md` for the recruiter's requirements, and inspect the supplied README (`readme.me`, or its actual filename) in the existing root `seedext-exercice-data/` directory. Preserve that input in place and keep the recruitment email outside Git tracking and any submitted archive. Each milestone must have its own passing acceptance gate before the next begins; do not implement later milestones opportunistically. Reproduce the fixture inspection before migration/import. If the supplied data contradicts this plan, report the discrepancy and propose the smallest change rather than inventing data.
 
+## Start with a focused check
+
+- Find the relevant script in [package.json](package.json) and setup in [RUNBOOK.md](RUNBOOK.md). For example, after `pnpm build:packages`, run `pnpm exec vitest run apps/worker/src/extraction/provider.test.ts` to check the model adapter offline. Keep the full regression gates below.
+- Before a behavior change, identify an observable failure and reproduce it with a focused test when practical. For prompt changes, version the prefix and inspect the outgoing request and resolved evidence using a fake transport. Report separately what still needs live evaluation.
+- Treat [IDEA.md](IDEA.md) as a backlog. Keep these instructions limited to recurring decisions that the code and tooling cannot enforce. Link to the authoritative example and remove stale guidance when its replacement lands.
+
 ## Engineering mindset and human–agent collaboration
 
 - **Understand before changing.** Read the relevant milestone, existing conventions, input contracts and tests. Identify the user problem, the current behavior, and the smallest coherent change that addresses it. Do not equate adding code or dependencies with making progress.
@@ -71,6 +77,7 @@ pnpm test:auth
 pnpm test:api
 pnpm test:extraction
 pnpm test:integration
+pnpm test:operations
 pnpm test:e2e
 pnpm typecheck
 pnpm lint

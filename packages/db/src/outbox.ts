@@ -20,7 +20,7 @@ export const simulation = {
 // The API selects the profile only. The worker pins the actual model in the ledger.
 export const openAIProfile = {
   model: 'openai',
-  promptVersion: 'extract-1',
+  promptVersion: 'extract-2',
   configVersion: '1',
 } as const;
 
