@@ -22,6 +22,7 @@ const other = { ...summary, id: '00000000-0000-4000-8000-000000000002', title: '
 const detail = {
   ...summary,
   access: 'owner',
+  extractionMode: 'simulated',
   durationMinutes: 10,
   language: 'fr',
   source: 'IMPORT',
@@ -93,6 +94,44 @@ test('switch aborts the old transcript and clears private content even on a late
   expect(paths.filter((path) => path === 'extraction.status')).toHaveLength(1);
   expect(paths.filter((path) => path === 'meetings.transcript')).toHaveLength(1);
   expect(Object.values(sessionStorage)).toEqual(['00000000-0000-4000-8000-000000000102']);
+});
+
+test('shows the live warning and loads provider totals on demand without double-counting cache', async () => {
+  const paths = mount((path) => {
+    if (path === 'meetings.list') return [summary];
+    if (path === 'meetings.get') return { ...detail, extractionMode: 'llm' };
+    if (path === 'meetings.transcript') return { segments: [] };
+    if (path === 'extraction.status')
+      return { state: 'COMPLETED', runId: '00000000-0000-4000-8000-000000000033', generation: 1 };
+    if (path === 'extraction.details')
+      return {
+        mode: 'llm',
+        models: ['gpt-4.1-mini'],
+        durationMs: 1200,
+        chunks: 1,
+        actions: 0,
+        decisions: 0,
+        usage: {
+          calls: 2,
+          retries: 1,
+          cacheHits: 0,
+          unsettled: 1,
+          inputTokens: 200,
+          outputTokens: 22,
+          cachedInputTokens: 30,
+          incomplete: true,
+        },
+      };
+    return null;
+  });
+  const toggle = await screen.findByText('Extraction details');
+  expect(screen.getByText(/Charges may apply/)).toBeTruthy();
+  expect(paths).not.toContain('extraction.details');
+  fireEvent.click(toggle);
+  await screen.findByText('gpt-4.1-mini');
+  expect(screen.getByText('Total tokens').nextElementSibling?.textContent).toBe('222');
+  expect(screen.getByText(/Totals may be incomplete/)).toBeTruthy();
+  expect(screen.queryByText(/No billable usage/)).toBeNull();
 });
 
 test('provider quota explains recovery and waits for manual retry', async () => {

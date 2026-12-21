@@ -12,6 +12,7 @@ import {
   runStatus,
   retryInput,
   statusInput,
+  extractionDetails,
   meetingDetail,
   meetingSummary,
   transcriptSchema,
@@ -28,6 +29,7 @@ import {
 import { listDemoUsers } from './auth/demo.js';
 import { DomainError } from './authorization/access.js';
 import { activity } from './audit/events.js';
+import { getExtractionDetails } from './extraction/details.js';
 import { requestExtraction, extractionStatus } from './extraction/service.js';
 import { updateItem, myActions, revisions } from './items/service.js';
 import { listShares, changeShare } from './shares/service.js';
@@ -126,6 +128,10 @@ export const router = t.router({
       .mutation(({ ctx, input }) =>
         requestExtraction(ctx.db, ctx.viewer, input.meetingId, input, ctx.mode, ctx.requestId),
       ),
+    details: protectedProcedure
+      .input(retryInput)
+      .output(extractionDetails)
+      .query(({ ctx, input }) => getExtractionDetails(ctx.db, ctx.viewer, input)),
     status: protectedProcedure
       .input(statusInput)
       .output(runStatus.nullable())
@@ -186,7 +192,7 @@ export const router = t.router({
       .query(async ({ ctx, input }) => {
         const meeting = await getMeeting(ctx.db, ctx.viewer, input.meetingId);
         if (!meeting) throw new TRPCError({ code: 'NOT_FOUND' });
-        return meeting;
+        return meeting.access === 'shared' ? meeting : { ...meeting, extractionMode: ctx.mode };
       }),
     transcript: protectedProcedure
       .input(meetingInput)

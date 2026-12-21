@@ -72,6 +72,18 @@ export function Meeting({ meetingId }: { meetingId: string }) {
       ) : (
         <>
           <Collaboration meetingId={meetingId} owner={meeting.access === 'owner'} />
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span
+              className={
+                meeting.extractionMode === 'llm'
+                  ? 'rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-950'
+                  : 'tag'
+              }
+            >
+              {t.stats[meeting.extractionMode]}
+            </span>
+            {meeting.extractionMode === 'llm' ? t.stats.paid : t.stats.offline}
+          </div>
           <Extraction meetingId={meetingId} empty={meeting.results.length === 0} />
           {meeting.results.length > 0 && <Results meeting={meeting} />}
           <Transcript meetingId={meetingId} />

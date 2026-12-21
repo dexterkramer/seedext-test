@@ -1,12 +1,18 @@
 # Next steps
 
-To measure which prompts reduce correction work, I would start here.
+Estimates assume a senior engineer familiar with the codebase using supervised AI assistance. They include automated testing and human review. All eight items total 17.5–32 person-days.
 
-1. **Build an annotated reference set.** Have reviewers label actions, decisions, supporting turns and unknown fields in the short (`m-001`), bilingual (`m-006`) and anonymous (`m-012`) meetings. Keep annotations separate from the fixtures. Reserve `m-004` to test evidence across chunk boundaries.
-2. **Centralize prompts.** Let authorized reviewers edit prompts independently of application code. Publish immutable versions in a shared registry and record the version used for each run.
-3. **Automate comparisons.** Establish a simulator baseline. With permission and a spend cap, compare prompt versions on identical inputs with fixed model settings. Include retries and review calls in token totals.
-4. **Track semantic quality by version.** Measure precision and recall separately for actions and decisions. Track unsupported assignments, evidence accuracy and human corrections. Review regressions before promoting a new version.
+**Next · Extraction quality (3–5 person-days).** Annotate the short, bilingual and anonymous meetings. Use `m-004` to test evidence across chunks. Automatically compare prompt versions on precision, recall, human corrections and cost per approved item.
 
-**Optional meeting slugs.** Keep UUID links canonical. If readers need friendlier links, test an optional, non-sensitive alias after the UUID. Never derive it from a confidential meeting title. Ignore aliases for authorization and preserve links after renames.
+## Pilot prerequisites · 10–17 additional person-days
 
-Deployment beyond the local synthetic demo also requires trusted authentication.
+- **Web and API (3–5).** Replace demo identities with OIDC and revocable sessions. Generate cross-tenant authorization tests in CI.
+- **LLM controls (3–5).** Restrict sensitive data sent to models. Enforce provider permissions and spending caps per organization. Test prompt injection and concurrent budget reservations.
+- **Deployment and recovery (4–7).** Use managed Temporal and scoped service credentials. Rehearse a database restore in staging and reconcile stalled workflows before replay.
+
+## Later, as needs arise (person-days)
+
+- **Prompt registry (1–3).** Let authorized reviewers publish and roll back tested versions independently of code.
+- **Follow-up (2–4).** Let reviewers link commitments across recurring meetings. Recheck access to each meeting.
+- **Scaling (1–2).** Consider Redis for shared rate limits once multiple API replicas serve traffic. Keep durable budgets in PostgreSQL.
+- **Optional slugs (0.5–1).** Keep UUIDs canonical and allow only non-sensitive aliases. Never expose meeting titles in URLs.

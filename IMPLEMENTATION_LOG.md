@@ -643,3 +643,24 @@ access for drafts. Assignment alone confers no rights.
   checks. `pnpm test:e2e` passed 1 Chrome journey including the UUID route.
   No final failures or skips. Vite still warns about bundle size. No hosted
   CI, live inference or migration of the user's running project.
+
+## M16 follow-up — 2026-12-21 — Reviewer guide and extraction visibility verified
+
+- Added the bilingual simulator and OpenAI notices, including a warning
+  before paid extraction. Owners and participants can request terminal
+  run details by meeting, run and generation. The panel separates simulator
+  estimates from provider reports, flags incomplete totals and counts
+  cached input once. Shared recipients receive neither mode nor statistics.
+- Added the README diagram, five-minute guide and simulator baseline.
+  Checked 27 relative links and verified five rows against fixture owners
+  and baseline counts. Included the requested NEXT estimates for supervised
+  AI-assisted work. No dependency, schema or runtime profile changes.
+- Focused TypeScript checks and 11 Vitest tests passed. `pnpm data:inspect`
+  and `pnpm verify` passed 4 fixture checks, 107 Vitest tests, the asset
+  privacy check, types, lint, formatting and 7 builds. `pnpm test:integration`
+  passed 87 Node tests and 1 French React test with PostgreSQL, RabbitMQ
+  and Temporal. `pnpm test:operations` passed 2 Docker checks.
+  `pnpm test:e2e` passed the Chrome simulator journey, including statistics
+  and recipient isolation. No failures or skips. OpenAI used a fake HTTP
+  transport in tests. No paid calls or hosted CI. The Vite bundle warning
+  remains. Live quality and cost are still unmeasured.

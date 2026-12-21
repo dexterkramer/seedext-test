@@ -2,6 +2,8 @@
 
 Review actions and decisions in French or English, check their evidence and share approved results with colleagues. Start with the credential-free simulator or follow the [OpenAI instructions for Windows and macOS](#optional-openai-extraction).
 
+[Five-minute guide](#five-minute-reviewer-guide) · [Simulator baseline](#simulator-baseline) · [Architecture diagram](#how-extraction-works) · [Checks](#run-the-checks)
+
 ## Start the local demo
 
 With Docker and Compose v2 or newer, run from the repository root.
@@ -20,25 +22,60 @@ Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial 
 
 **Upgrading an existing project?** Follow the [UUID migration steps](RUNBOOK.md#upgrading-an-existing-project) before starting. The labels in this guide (such as `m-004` and `u-102`) identify rows in the source files. Choose people by name and meetings by title. The app uses database-specific UUIDs in links and API requests. A reimport keeps these UUIDs. A fresh database generates new ones.
 
-## Try the workspace
+## Five-minute reviewer guide
 
-The interface follows the first French or English language in your browser preferences, defaulting to English. Reload after changing preferences. Meeting content stays in its original language.
+Start with a fresh simulator project. The browser selects French or English automatically. Use the names and meeting titles below. The IDs in parentheses refer to the fixtures.
 
-1. Choose Hugo (`u-102`) in the top right. Open the week 1 meeting (`m-001`), copy its URL and start extraction. Navigate away or refresh to see persisted progress. A completed run can be reused.
-2. Open source evidence on the action. Edit the title, assign it to Hugo, save and approve. Leave the decision in draft. Mark the action complete and open **My actions** to find it again.
-3. Open **Share** and grant access to Antoine (`u-106`). Check **Activity** for the approval and grant.
-4. Switch to Antoine and open the same meeting. Only the approved action is visible. The transcript, drafts, evidence and activity stay private.
-5. Switch back to Hugo and revoke Antoine's access. Return to Antoine and open the saved URL. Access is gone. As Bruno Lacroix (`u-207`), copy the link to **Point juridique** (`m-010`). Switch to Inès (`u-103`) and open it to verify cross-organization denial.
+| Step                | What to do                                                                                                                                          | What to check                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 1 · Extract         | As **Hugo Lemaire**, open **Point hebdo – mission Albane (semaine 1)** (`m-001`). Copy the URL, check **Simulator** and click **Start extraction**. | Refresh the page. One draft action and one draft decision appear. Open **Extraction details** to inspect the run. |
+| 2 · Review          | Open the action’s source evidence. Edit its title, assign it to Hugo, save and approve it. Leave the decision in draft.                             | Mark the action complete. Find it under **My actions**, then return to the meeting.                               |
+| 3 · Share           | Grant **Antoine Perrin** access via **Share**. Check **Activity**, then switch to Antoine and open the meeting.                                     | Antoine sees only the approved action. The transcript, evidence, activity and extraction details stay private.    |
+| 4 · Revoke          | Switch back to Hugo, revoke Antoine’s access, then switch to Antoine and reopen the saved URL.                                                      | The meeting is unavailable. Access changes apply immediately on the server. Refresh any previously open view.     |
+| 5 · Check isolation | As **Bruno Lacroix**, copy the URL of **Point juridique** (`m-010`). Switch to **Inès Benali** (`u-103`) and open that URL.                         | The meeting stays unavailable despite the cross-organization share in the source files.                           |
 
-To test a conflict, open the same item for editing in two tabs as Hugo and Inès. Save different changes in sequence. The second tab keeps the unsaved text for copying and offers to discard and reload. Editing approved content returns it to draft. Access changes take effect on the server immediately. Refresh an already open recipient page to fetch the latest state.
+**Optional conflict test.** Open the same action for editing in two tabs as Hugo and Inès. Save different changes in sequence. The second tab keeps the unsaved text for copying and offers to discard and reload. Editing approved content returns it to draft.
 
 Only the selected public demo ID is remembered in tab session storage. Anyone can switch identities. Use synthetic data only.
 
+## Simulator baseline
+
+The simulator matches a small set of French phrases. These [regression expectations](apps/worker/test/baseline.json) describe a fresh extraction. They do not measure live model accuracy. A completed run can be reused.
+
+| Meeting                          | Select this owner | What to look for                                    | Actions | Decisions |
+| -------------------------------- | ----------------- | --------------------------------------------------- | ------: | --------: |
+| `m-001` · Point hebdo, semaine 1 | Hugo Lemaire      | Evidence on turns `s20` and `s6`                    |       1 |         1 |
+| `m-004` · Atelier client         | Hugo Lemaire      | 125 minutes, 14 validated chunks, action on `s1141` |       1 |         0 |
+| `m-006` · Comité de direction    | Camille Roussel   | French and English turns preserved                  |       1 |         0 |
+| `m-008` · Point quotidien        | Clara Dumont      | Successful extraction with no results               |       0 |         0 |
+| `m-012` · Enregistrement importé | Fatou Diallo      | Anonymous speaker, no inferred account              |       1 |         0 |
+
+Owners and participants can expand **Extraction details** after success or failure. Duration covers the latest processing attempt. Usage spans retries. Simulator token counts are conservative estimates with zero external calls. OpenAI totals include only reported input and output, counting cached input once. Missing reports are flagged. An empty usage record means no measurement is available.
+
+## How extraction works
+
+```mermaid
+flowchart TD
+  UI[React workspace] -->|tRPC requests and status polling| API[Fastify API + CASL]
+  API -->|Authorized reads and writes| DB[(PostgreSQL + full-text search)]
+  DB -->|Transactional outbox| Dispatcher[Outbox dispatcher]
+  Dispatcher -->|Run ID and generation| MQ[RabbitMQ]
+  MQ --> Starter[Workflow starter]
+  Starter -->|Idempotent start| Temporal[Temporal]
+  Temporal -->|Schedules and retries| Worker[Worker activities]
+  Worker --> Graph[Bounded LangGraph]
+  Graph --> Sim[Simulator by default]
+  Graph -->|Optional| LC[LangChain + OpenAI]
+  Worker -->|Validated chunks, usage and drafts| DB
+```
+
+The API commits the run and its outbox event together. The starter acknowledges the message once Temporal accepts the workflow. The dispatcher, starter and activities run in the worker service. PostgreSQL holds the business state shown to reviewers. See [architecture](ARCHITECTURE.md) for boundaries and failure handling.
+
 ## Search and recovery
 
-As Antoine, search for a word in the approved title before revocation. Repeat after revocation to confirm it disappears. As Camille Roussel (`u-101`), select transcript search and try `the` or `nous` in the bilingual meeting `m-006`. Search results, highlights and counts respect current access.
+During step 3, search as Antoine for a word in the approved title before revocation. Repeat after revocation to confirm it disappears. As Camille Roussel (`u-101`), select transcript search and try `the` or `nous` in the bilingual meeting `m-006`. Search results, highlights and counts respect current access.
 
-Simulation matches a small set of French phrases and cites the original turns. Some meetings yield no drafts. Try `SIMULATOR_MODE=fail-first-generation` in the shell before starting Compose, then use a fresh meeting to demonstrate explicit retry. The simulator makes no external model calls. Live quality and cost are unmeasured.
+Try `SIMULATOR_MODE=fail-first-generation` in the shell before starting Compose, then use a fresh meeting to demonstrate explicit retry. The simulator makes no external model calls. Live quality and cost are unmeasured.
 
 ## Optional OpenAI extraction
 
@@ -83,7 +120,7 @@ Open [the workspace](http://127.0.0.1:5173), select **Hugo Lemaire** (`u-102`) a
 
 ### 4. Inspect usage or recover
 
-The UI shows run status. For per-call usage, run the read-only report for `m-004`.
+Open **Extraction details** for model names, call attempts, validated chunks and token totals. For per-call usage, run the read-only report for `m-004`.
 
 **Windows**
 

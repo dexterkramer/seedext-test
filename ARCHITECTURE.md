@@ -402,6 +402,7 @@ Build request context from the resolved demo identity. Authentication middleware
 | `extraction.request` | Mutation | Request or reuse a run and return its ID and status immediately |
 | `extraction.retry` | Mutation | Advance a failed generation explicitly when the remaining budget permits |
 | `extraction.status` | Query | Authorized status, progress and safe failure code |
+| `extraction.details` | Query | Owner and participant only. Terminal run aggregates scoped to meeting, run and generation |
 | `items.update` | Mutation | Scoped, version-checked correction or review |
 | `items.revisions` | Query | Owner/participant-only entity history |
 | `items.myActions` | Query | Authorized assigned actions across meetings |
@@ -413,6 +414,8 @@ Build request context from the resolved demo identity. Authentication middleware
 | `search.transcripts` | Query | Ranked transcript-segment search, limited to owner/participant-accessible meetings; never accessible via a results-only share |
 
 Keep operational endpoints as native Fastify HTTP routes: `GET /health/live`, `GET /health/ready` and internal `GET /metrics`. Do not duplicate application procedures as REST routes or add an OpenAPI bridge for the exercise. A later public API can expose a curated versioned REST surface on the same Fastify server by reusing the transport-independent services and Zod contracts; it will require its own authentication, access policies and public contract review.
+
+Private meeting details include the configured extraction mode so the browser can flag external calls before launch. The expandable run panel reads the persisted profile, allowlisted model names, latest processing duration and cumulative usage on demand. Simulator estimates are distinct from provider reports. Cached tokens are a subset of input. Missing reports are flagged. The response omits raw ledgers, candidates and error bodies.
 
 The React workspace uses `/`, `/reunions/:meetingId`, `/actions` and `/search`. TanStack Query polls active runs every 1.5 seconds. Each identity gets a fresh client and scoped cache. Switching cancels in-flight work, clears the cache and resets private forms. Zustand holds the demo identity. Only its public ID is saved in tab session storage. React Hook Form handles edits and sharing. Structured search filters live in the URL. Search text stays in memory and requests are debounced by 300 ms.
 

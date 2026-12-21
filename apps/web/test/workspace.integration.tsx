@@ -49,6 +49,7 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   await screen.findByText('Lecture seule');
   expect(screen.queryByText('Transcription')).toBeNull();
   expect(requests).not.toContain('/trpc/extraction.status');
+  expect(screen.queryByText('Simulateur')).toBeNull();
   select(ids.owner);
   const weekOne = () => screen.findByRole('link', { name: /semaine 1/i });
   fireEvent.click(await weekOne());
@@ -70,6 +71,12 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   open();
   await screen.findByText('Extraction terminée', {}, { timeout: 20000 });
   await waitFor(() => expect(screen.getAllByText(/Brouillon/)).toHaveLength(2));
+  expect(screen.getByText('Simulateur')).toBeTruthy();
+  expect(requests).not.toContain('/trpc/extraction.details');
+  fireEvent.click(screen.getByText('Détails de l’extraction'));
+  await screen.findByText('Tentatives simulées');
+  expect(screen.getByText('Total des tokens')).toBeTruthy();
+  expect(screen.getByText(/Aucune consommation facturée/)).toBeTruthy();
   const decision = within(screen.getByText('Décision').closest('section')!);
   fireEvent.click(decision.getByRole('button', { name: 'Modifier' }));
   expect(decision.queryByLabelText('Responsable')).toBeNull();

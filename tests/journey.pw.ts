@@ -67,10 +67,18 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await choose(page, uuid('u-102'));
   await openWeek(page);
   await expect(page).toHaveURL(base + '/reunions/' + uuid('m-001'));
+  await expect(page.getByText('Simulator', { exact: true })).toBeVisible();
+  await expect(page.getByText(/No external calls or charges/)).toBeVisible();
   await button(page, 'Start extraction').click();
   await expect(page.getByText('Extraction complete', { exact: true })).toBeVisible({
     timeout: 45000,
   });
+  await page.getByText('Extraction details', { exact: true }).click();
+  const panel = page.locator('details').filter({ hasText: 'Extraction details' });
+  await expect(panel.getByText('Total tokens').locator('..').locator('dd')).toHaveText(/^[1-9]/);
+  for (const label of ['Validated chunks', 'Actions extracted', 'Decisions extracted'])
+    await expect(panel.getByText(label).locator('..').locator('dd')).toHaveText('1');
+  await expect(panel.getByText(/No billable usage/)).toBeVisible();
   await expect(page.getByText(/Draft/)).toHaveCount(2);
   await action(page).getByRole('button', { name: 'Source evidence' }).click();
   await expect(page.getByRole('blockquote').first()).toBeVisible();
@@ -119,6 +127,8 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await expect(page.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
   await expect(page.locator('[data-slot=card]')).toHaveCount(1);
   await expect(page.getByText('Read-only')).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByText('Simulator', { exact: true })).toHaveCount(0);
   await expect(page.locator('blockquote, .turn')).toHaveCount(0);
   for (const label of ['Activity', 'Share', 'Edit', 'Source evidence', 'Start extraction'])
     await expect(button(page, label)).toHaveCount(0);

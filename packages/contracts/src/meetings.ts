@@ -22,6 +22,7 @@ export const sharedMeeting = meetingSummary.extend({
 });
 export const privateMeeting = meetingSummary.extend({
   access: z.enum(['owner', 'participant']),
+  extractionMode: z.enum(['simulated', 'llm']),
   durationMinutes: z.number().int().positive(),
   language: z.string(),
   source: z.enum(['ASSISTANT', 'IMPORT']),

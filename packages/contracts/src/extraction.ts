@@ -19,3 +19,25 @@ export const runStatus = retryInput
       (value.state === 'COMPLETED') === (value.progress === 100),
   );
 export type RetryInput = z.infer<typeof retryInput>;
+
+const count = z.int().nonnegative();
+export const extractionDetails = z.strictObject({
+  mode: z.enum(['simulated', 'llm']),
+  models: z.array(z.string().max(64)),
+  durationMs: count.nullable(),
+  chunks: count,
+  actions: count,
+  decisions: count,
+  usage: z
+    .strictObject({
+      calls: count,
+      retries: count,
+      cacheHits: count,
+      unsettled: count,
+      inputTokens: count,
+      outputTokens: count,
+      cachedInputTokens: count,
+      incomplete: z.boolean(),
+    })
+    .nullable(),
+});

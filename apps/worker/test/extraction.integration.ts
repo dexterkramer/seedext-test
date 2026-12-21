@@ -6,7 +6,14 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, Connection, WorkflowFailedError } from '@temporalio/client';
-import { privateMeeting, sharedMeeting, runStatus, revision, reviewItem } from '@seedext/contracts';
+import {
+  extractionDetails,
+  privateMeeting,
+  sharedMeeting,
+  runStatus,
+  revision,
+  reviewItem,
+} from '@seedext/contracts';
 import { simulatorBudget, initiationId, type ExtractionRequested } from '@seedext/db';
 import type { MeetingExtractor } from '../src/extraction/pipeline.js';
 import { simulator } from '../src/extraction/simulator.js';
@@ -152,6 +159,7 @@ test(
             await request('extraction.request', user, meeting, error);
             await request('extraction.status', user, { ...meeting, runId: first.runId }, error);
             await request('extraction.retry', user, retry, error);
+            await request('extraction.details', user, retry, error);
           }
           await request(
             'extraction.status',
@@ -246,6 +254,25 @@ test(
           const result = await detail();
           assert.equal(result.results.length, 2);
           assert.equal((await status()).progress, 100);
+          await request('extraction.details', undefined, retry, 'UNAUTHORIZED');
+          await request(
+            'extraction.details',
+            owner,
+            { ...retry, meetingId: uuid('m-002') },
+            'NOT_FOUND',
+          );
+          await request('extraction.details', owner, { ...retry, generation: 2 }, 'NOT_FOUND');
+          const stats = extractionDetails.parse(
+            await request('extraction.details', participant, retry),
+          );
+          assert.partialDeepStrictEqual(stats, {
+            mode: 'simulated',
+            models: [],
+            chunks: 1,
+            actions: 1,
+            decisions: 1,
+          });
+          assert.ok(stats.durationMs !== null && stats.usage && stats.usage.inputTokens > 0);
           for (const item of result.results) {
             assert.equal(item.reviewState, 'DRAFT');
             assert.deepEqual(item.sourceSegmentIds, [item.kind === 'ACTION' ? 's20' : 's6']);
@@ -442,6 +469,20 @@ test(
             estimated: true,
           });
           const detail = privateMeeting.parse(await request('meetings.get', owner, key));
+          assert.equal(detail.extractionMode, 'simulated');
+          const stats = extractionDetails.parse(
+            await request('extraction.details', owner, {
+              ...key,
+              runId,
+              generation: retry.generation,
+            }),
+          );
+          assert.partialDeepStrictEqual(stats, {
+            chunks: 14,
+            actions: 1,
+            decisions: 0,
+            usage: { calls: 15, retries: 1, cacheHits: 6, unsettled: 1, incomplete: true },
+          });
           assert.deepEqual(
             detail.results.map((i) => i.sourceSegmentIds),
             [['s1141']],
@@ -616,6 +657,29 @@ test(
             assert.equal(run.chunks.length, 1);
             assert.equal(run.chunks[0]?.model, model);
             const view = privateMeeting.parse(await api('meetings.get', uuid('u-101'), key));
+            assert.equal(view.extractionMode, 'llm');
+            const stats = extractionDetails.parse(
+              await api('extraction.details', uuid('u-101'), {
+                ...key,
+                runId: pending.runId,
+                generation: pending.generation,
+              }),
+            );
+            assert.deepEqual(stats.models, [model]);
+            assert.partialDeepStrictEqual(stats, {
+              mode: 'llm',
+              chunks: 1,
+              actions: 0,
+              decisions: 1,
+              usage: {
+                calls: 2,
+                inputTokens: 200,
+                outputTokens: 22,
+                cachedInputTokens: 30,
+                incomplete: true,
+                unsettled: 1,
+              },
+            });
             assert.equal(view.results.length, 1);
             assert.partialDeepStrictEqual(view.results[0], {
               title: 'Synthetic decision',

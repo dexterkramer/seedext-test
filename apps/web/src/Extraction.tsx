@@ -1,3 +1,4 @@
+import { ExtractionDetails } from './ExtractionDetails';
 import { t, percent } from './i18n';
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,18 +64,33 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
 
   if (status.isPending) return <Skeleton />;
   if (status.isError) return <LoadError retry={status.refetch} label={t.extraction.statusError} />;
+  const details =
+    run && (run.state === 'COMPLETED' || run.state === 'FAILED') ? (
+      <ExtractionDetails
+        key={run.runId + ':' + run.generation}
+        meetingId={meetingId}
+        runId={run.runId}
+        generation={run.generation}
+      />
+    ) : null;
   if (run?.errorCode === 'BUDGET_EXHAUSTED')
     return (
-      <p role="alert" className="mb-6 rounded-xl bg-orange-50 p-5 text-orange-900">
-        {t.extraction.budget}
-      </p>
+      <>
+        <p role="alert" className="mb-6 rounded-xl bg-orange-50 p-5 text-orange-900">
+          {t.extraction.budget}
+        </p>
+        {details}
+      </>
     );
   if (run?.state === 'COMPLETED')
     return (
-      <p role="status" className="mb-6 flex items-center gap-2 text-sm font-medium text-primary">
-        <CircleCheck size={18} />
-        {empty ? t.extraction.noResults : t.extraction.completed}
-      </p>
+      <>
+        <p role="status" className="mb-6 flex items-center gap-2 text-sm font-medium text-primary">
+          <CircleCheck size={18} />
+          {empty ? t.extraction.noResults : t.extraction.completed}
+        </p>
+        {details}
+      </>
     );
   const failed = run?.state === 'FAILED';
   const failureMessage =
@@ -100,50 +116,53 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
     else request.mutate(input, callbacks);
   }
   return (
-    <section className={'extraction ' + (failed ? 'failed' : '')} aria-live="polite">
-      <Wave />
-      <div className="relative max-w-[26rem]">
-        <h3 className="section-title">
-          {failed ? (
-            <TriangleAlert />
-          ) : active ? (
-            <LoaderCircle className="motion-safe:animate-spin" />
-          ) : (
-            <Sparkles />
-          )}
-          {failed
-            ? t.extraction.failed
-            : active
-              ? run.state === 'PENDING'
-                ? t.extraction.queued
-                : t.extraction.running
-              : t.extraction.heading}
-        </h3>
-        <p className="mt-2 mb-4 text-sm leading-6">
-          {failed ? failureMessage : active ? t.extraction.background : t.extraction.description}
-        </p>
-        {active ? (
-          <div className="flex items-center gap-3">
-            <progress
-              className="w-full accent-primary"
-              aria-label={t.extraction.progress}
-              value={run.progress}
-              max={100}
-            />
-            <b className="whitespace-nowrap text-sm">{percent.format(run.progress / 100)}</b>
-          </div>
-        ) : (
-          <Button disabled={busy} onClick={launch}>
-            {failed ? <RotateCcw /> : <Sparkles />}
-            {busy ? t.extraction.sending : failed ? t.extraction.retry : t.extraction.start}
-          </Button>
-        )}
-        {error && !active && (
-          <p className="mt-3 text-sm text-red-800" role="alert">
-            {t.extraction.requestError}
+    <>
+      <section className={'extraction ' + (failed ? 'failed' : '')} aria-live="polite">
+        <Wave />
+        <div className="relative max-w-[26rem]">
+          <h3 className="section-title">
+            {failed ? (
+              <TriangleAlert />
+            ) : active ? (
+              <LoaderCircle className="motion-safe:animate-spin" />
+            ) : (
+              <Sparkles />
+            )}
+            {failed
+              ? t.extraction.failed
+              : active
+                ? run.state === 'PENDING'
+                  ? t.extraction.queued
+                  : t.extraction.running
+                : t.extraction.heading}
+          </h3>
+          <p className="mt-2 mb-4 text-sm leading-6">
+            {failed ? failureMessage : active ? t.extraction.background : t.extraction.description}
           </p>
-        )}
-      </div>
-    </section>
+          {active ? (
+            <div className="flex items-center gap-3">
+              <progress
+                className="w-full accent-primary"
+                aria-label={t.extraction.progress}
+                value={run.progress}
+                max={100}
+              />
+              <b className="whitespace-nowrap text-sm">{percent.format(run.progress / 100)}</b>
+            </div>
+          ) : (
+            <Button disabled={busy} onClick={launch}>
+              {failed ? <RotateCcw /> : <Sparkles />}
+              {busy ? t.extraction.sending : failed ? t.extraction.retry : t.extraction.start}
+            </Button>
+          )}
+          {error && !active && (
+            <p className="mt-3 text-sm text-red-800" role="alert">
+              {t.extraction.requestError}
+            </p>
+          )}
+        </div>
+      </section>
+      {details}
+    </>
   );
 }

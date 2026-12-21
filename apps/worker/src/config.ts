@@ -1,4 +1,11 @@
-import { databaseUrl, logLevel, parseConfig, readSecret, type Env } from '@seedext/config';
+import {
+  supportedModel,
+  databaseUrl,
+  logLevel,
+  parseConfig,
+  readSecret,
+  type Env,
+} from '@seedext/config';
 import { z } from 'zod';
 
 const infrastructure = {
@@ -15,7 +22,7 @@ const infrastructure = {
     .pipe(z.string().refine((value) => Boolean(new URL(value).hostname))),
   LOG_LEVEL: logLevel,
 };
-export const supportedModel = /^gpt-(4\.1(-mini|-nano)?|4o(-mini)?)(-\d{4}-\d{2}-\d{2})?$/;
+export { supportedModel };
 const model = z.string().trim().regex(supportedModel);
 const schema = z
   .discriminatedUnion('EXTRACTOR_MODE', [
