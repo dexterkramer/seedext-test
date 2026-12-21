@@ -88,6 +88,23 @@ test('switch aborts the old transcript and clears private content even on a late
   expect(Object.values(sessionStorage)).toEqual(['u-102']);
 });
 
+test('provider quota explains recovery and waits for manual retry', async () => {
+  const paths = mount((path) => {
+    if (path === 'meetings.list') return [summary];
+    if (path === 'meetings.get') return detail;
+    if (path === 'meetings.transcript') return { segments: [] };
+    if (path === 'extraction.status')
+      return { state: 'FAILED', errorCode: 'PROVIDER_QUOTA_EXHAUSTED' };
+    if (path === 'extraction.retry') return { state: 'PENDING' };
+    throw new Error('Unexpected request');
+  });
+  await screen.findByText(/provider quota is exhausted.*balance and spending limits/);
+  expect(paths).not.toContain('extraction.retry');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry extraction' }));
+  await screen.findByText('Extraction queued');
+  expect(paths.filter((path) => path === 'extraction.retry')).toHaveLength(1);
+});
+
 test('exhausted extraction budget is terminal and offers no ineffective retry', async () => {
   mount((path) => {
     if (path === 'meetings.list') return [summary];

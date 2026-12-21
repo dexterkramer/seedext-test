@@ -492,6 +492,7 @@ test(
       const model = 'gpt-4.1-mini';
       const selected = { title: 'le', assignee: 'S1', dueDate: null, sources: [1] };
       let conflict = false;
+      let rejection: 'credit_balance_exhausted' | 'rate_limit_exceeded' | undefined;
       const adapter = openAIExtractor(
         { LLM_API_KEY: 'fake', LLM_MODEL: model, LLM_PROMPT_CACHE: 'off' },
         async (_, init) => {
@@ -500,6 +501,20 @@ test(
           assert.equal(body.model, model);
           assert.equal(body.prompt_cache_key, undefined);
           assert.equal(body.max_tokens, 1024);
+          if (rejection) {
+            const code = rejection;
+            rejection = undefined;
+            return Response.json(
+              {
+                error: {
+                  code,
+                  type: code === 'credit_balance_exhausted' ? 'insufficient_quota' : 'tokens',
+                  message: 'private-provider-canary',
+                },
+              },
+              { status: 429 },
+            );
+          }
           const facts = conflict
             ? { actions: [selected, { ...selected, assignee: null }], decisions: [] }
             : { actions: [], decisions: [{ title: 'Synthetic decision', sources: [1] }] };
@@ -603,6 +618,64 @@ test(
               reviewState: 'DRAFT',
             });
             assert.equal(reviews, 0);
+            await sub.test(
+              'billing rejection stops after one call, manual recovery still retries transient throttling',
+              async () => {
+                const scope = { meetingId: 'm-008' };
+                const before = attempts;
+                rejection = 'credit_balance_exhausted';
+                const first = runStatus.parse(await api('extraction.request', 'u-210', scope));
+                assert.equal(await send(), true);
+                await until(
+                  async () =>
+                    runStatus.parse(await api('extraction.status', 'u-210', scope)).state ===
+                    'FAILED',
+                );
+                const workflow = client.workflow.getHandle(initiationId(first));
+                await assert.rejects(workflow.result(), WorkflowFailedError);
+                const failed = runStatus.parse(await api('extraction.status', 'u-210', scope));
+                assert.equal(failed.errorCode, 'PROVIDER_QUOTA_EXHAUSTED');
+                assert.equal(attempts, before + 1);
+                assert.equal(reviews, 0);
+                const run = await db.extractionRun.findUniqueOrThrow({
+                  where: { id: first.runId },
+                });
+                assert.partialDeepStrictEqual(run.usage, { calls: 1, retries: 0, unsettled: 1 });
+                assert.equal(await db.meetingItem.count({ where: { runId: first.runId } }), 0);
+                assert.equal(
+                  await db.auditEvent.count({
+                    where: { targetId: first.runId, eventType: 'EXTRACTION_FAILED' },
+                  }),
+                  1,
+                );
+                const history = await workflow.fetchHistory();
+                assert.ok(!JSON.stringify(history).includes('private-provider-canary'));
+                const failedTask = history.events?.find(
+                  (event) => event.activityTaskFailedEventAttributes,
+                )?.activityTaskFailedEventAttributes;
+                const cause = failedTask?.failure?.applicationFailureInfo;
+                assert.equal(cause?.type, 'PROVIDER_QUOTA_EXHAUSTED');
+                assert.equal(cause?.nonRetryable, true);
+                rejection = 'rate_limit_exceeded';
+                const next = runStatus.parse(
+                  await api('extraction.retry', 'u-210', {
+                    ...scope,
+                    runId: first.runId,
+                    generation: 1,
+                  }),
+                );
+                assert.equal(next.generation, 2);
+                assert.equal(next.errorCode, null);
+                assert.equal(await send(), true);
+                await until(
+                  async () =>
+                    runStatus.parse(await api('extraction.status', 'u-210', scope)).state ===
+                    'COMPLETED',
+                );
+                assert.equal(attempts, before + 3);
+                assert.equal(await db.meetingItem.count({ where: { runId: first.runId } }), 1);
+              },
+            );
             await sub.test(
               'Temporal routes one conflicting group through scoped FTS and the second model',
               async () => {

@@ -1,4 +1,4 @@
-import { proxyActivities, ApplicationFailure } from '@temporalio/workflow';
+import { proxyActivities, ActivityFailure, ApplicationFailure } from '@temporalio/workflow';
 import type { Execution } from '@seedext/db';
 import type { extractionActivities } from '../extraction/activities.js';
 import type * as activities from './activities.js';
@@ -37,7 +37,15 @@ export async function extractionWorkflow(execution: Execution) {
     await chunks.simulateExtraction(execution);
     await extraction.consolidateResults(execution);
     await extraction.finalizeExtraction(execution);
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof ActivityFailure &&
+      error.cause instanceof ApplicationFailure &&
+      error.cause.type === 'PROVIDER_QUOTA_EXHAUSTED'
+    ) {
+      await extraction.failExtraction({ ...execution, reason: 'PROVIDER_QUOTA_EXHAUSTED' });
+      throw ApplicationFailure.nonRetryable('PROVIDER_QUOTA_EXHAUSTED', 'PROVIDER_QUOTA_EXHAUSTED');
+    }
     await extraction.failExtraction(execution);
     throw ApplicationFailure.nonRetryable('EXTRACTION_FAILED');
   }

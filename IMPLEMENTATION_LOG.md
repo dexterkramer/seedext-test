@@ -575,3 +575,30 @@ access for drafts. Assignment alone confers no rights.
   Vite still warns about bundle size. Hosted CI and live providers were
   not run. Demo identities are local only. Submission remains with the
   candidate before noon Paris time.
+
+## M16 follow-up — 2026-12-21 — Provider quota handling verified
+
+- The local OpenAI trial failed three times on the first chunk. A separate
+  request without meeting content confirmed HTTP 429 with depleted credit.
+  The original generic run has no stored provider cause and remains unchanged.
+- Classified structured billing rejections in the worker. Temporal ends the
+  required model step immediately and can retry the failure write separately.
+  The API exposes a safe code with French and English guidance. Manual
+  retry preserves the cumulative ledger. Temporary throttling still retries.
+  Optional conflict review stops on quota and retains valid alternatives.
+- Focused type checking and 22 tests passed. The first integration run
+  verified one quota call and manual recovery but failed a later scenario.
+  I reused m-012 while my chunk-only fixture was still active. Its test
+  now releases the active-run slot in teardown. No database rule changed.
+- ESLint flagged my direct replacement of the SDK exception. A dedicated
+  conversion function now returns only safe errors without carrying provider
+  response bodies. `pnpm data:inspect` and `pnpm verify` passed 4 fixture
+  checks, 105 Vitest tests, the asset check, types, lint and all 7 builds.
+  A local Chrome check against mock responses confirmed both translations
+  and exactly one retry on click. `pnpm test:integration` passed 85 Node
+  checks and 1 French React test with real PostgreSQL, RabbitMQ and Temporal.
+- `pnpm test:operations` passed the isolated outage and shutdown test.
+  `pnpm test:e2e` passed the Chrome simulator journey. No final failures
+  or skips. OpenAI responses were simulated for regression testing. No
+  live re-extraction, deployment or hosted CI run. The existing Vite
+  bundle warning remains. No schema migration or new dependency.

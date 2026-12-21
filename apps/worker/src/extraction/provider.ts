@@ -7,9 +7,33 @@ import stable from 'fast-json-stable-stringify';
 import { z } from 'zod';
 import { getSegmentsArgs, searchTranscriptArgs } from '@seedext/contracts';
 import { openAIProfile } from '@seedext/db';
-import { compact } from './core.js';
+import { compact, ProviderQuotaExhausted } from './core.js';
 import type { MeetingExtractor } from './pipeline.js';
 import { supportedModel, type workerConfig } from '../config.js';
+
+// Only structured billing errors stop automatic retries. A throughput 429 is transient.
+const quotaCodes = new Set([
+  'insufficient_quota',
+  'credit_balance_exhausted',
+  'organization_spend_limit_exceeded',
+  'project_spend_limit_exceeded',
+  'api_key_spend_limit_exceeded',
+  'organization_usage_limit_exceeded',
+]);
+
+// SDK errors may include response bodies. Never forward the original cause.
+function safeProviderError(error: unknown) {
+  if (
+    error instanceof Error &&
+    'status' in error &&
+    error.status === 429 &&
+    (('type' in error && error.type === 'insufficient_quota') ||
+      ('code' in error && typeof error.code === 'string' && quotaCodes.has(error.code)))
+  ) {
+    return new ProviderQuotaExhausted();
+  }
+  return new Error('PROVIDER_FAILED');
+}
 
 // The graph controls tool invocation. Models receive no executable tools.
 export const evidenceSchemas = {
@@ -122,8 +146,8 @@ export function openAIExtractor(config: Settings, transport?: typeof fetch) {
         estimatedOutputTokens:
           !usage && typeof message.content === 'string' ? count(message.content) : undefined,
       };
-    } catch {
-      throw new Error('PROVIDER_FAILED');
+    } catch (error) {
+      throw safeProviderError(error);
     }
   };
   return {

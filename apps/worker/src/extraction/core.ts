@@ -4,6 +4,11 @@ import { z } from 'zod';
 import type { ExtractionBudget } from '@seedext/db';
 
 export class BudgetExhausted extends Error {}
+export class ProviderQuotaExhausted extends Error {
+  constructor() {
+    super('PROVIDER_QUOTA_EXHAUSTED');
+  }
+}
 
 export interface TokenCounter {
   id: string;

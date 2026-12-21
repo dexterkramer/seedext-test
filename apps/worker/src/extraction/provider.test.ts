@@ -116,9 +116,31 @@ test('unsupported caching omits the hint and missing usage stays estimated', asy
   expect(result.output).toEqual(output);
 });
 
+test.each([
+  ['credit_balance_exhausted', 'insufficient_quota'],
+  ['insufficient_quota', 'insufficient_quota'],
+  ['project_spend_limit_exceeded', 'billing'],
+  [null, 'insufficient_quota'],
+])('sanitizes non-retryable billing rejection %s', async (code, type) => {
+  const transport = vi.fn(async () =>
+    Response.json(
+      {
+        error: { code, type, message: 'private-canary' },
+      },
+      { status: 429 },
+    ),
+  );
+  const extractor = openAIExtractor(config, transport);
+  await expect(extractor.extract(request)).rejects.toThrow(/^PROVIDER_QUOTA_EXHAUSTED$/);
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
 test('one failed request per attempt, no provider diagnostics or SDK retry', async () => {
   const fetch = vi.fn(async () =>
-    Response.json({ error: { message: 'confidential' } }, { status: 429 }),
+    Response.json(
+      { error: { code: 'rate_limit_exceeded', type: 'tokens', message: 'insufficient_quota' } },
+      { status: 429 },
+    ),
   );
   const extractor = openAIExtractor(config, fetch);
   await expect(extractor.extract(request)).rejects.toThrow(/^PROVIDER_FAILED$/);

@@ -16,6 +16,7 @@ import {
 } from '@seedext/db';
 import {
   BudgetExhausted,
+  ProviderQuotaExhausted,
   compact,
   plan,
   resolve,
@@ -364,6 +365,7 @@ export async function processChunks(
     throw new Error('Incomplete or invalid extraction');
   }
 
+  let reviewQuotaExhausted = false;
   const results = await orchestrate(
     {
       groupLimit: fallback ? budget.maxRetrievalCalls : 0,
@@ -385,6 +387,7 @@ export async function processChunks(
         return facts;
       },
       async retrieve(group, index) {
+        if (reviewQuotaExhausted) return null;
         const reservation = await locked(async (tx, u) => {
           const available = budget.maxRetrievedTokens - u.retrievedTokens;
           if (
@@ -427,6 +430,10 @@ export async function processChunks(
         } catch (error) {
           signal.throwIfAborted();
           // Optional adjudication cannot erase valid drafts on provider failure.
+          if (error instanceof ProviderQuotaExhausted) {
+            reviewQuotaExhausted = true;
+            return [];
+          }
           if (error instanceof Error && error.message === 'PROVIDER_FAILED') return [];
           throw error;
         }

@@ -59,6 +59,7 @@
     "heading": "Actions and decisions",
     "startError": "The service could not start extraction.",
     "failure": "Extraction failed. You can retry extraction.",
+    "quota": "The AI provider quota is exhausted. Check the API account balance and spending limits before retrying extraction.",
     "background": "You can open another meeting while extraction runs.",
     "description": "Identify actions and decisions in this meeting’s transcript.",
     "progress": "Progress",

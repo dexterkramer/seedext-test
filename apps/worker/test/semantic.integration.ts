@@ -57,6 +57,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
           calls.push(body.model);
           const input = JSON.parse(body.messages[1].content);
           const data = await (second ? review(input.turns ?? input) : primary());
+          if (data instanceof Response) return data;
           return Response.json({
             model,
             choices: [
@@ -79,6 +80,37 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       read: () => db.extractionRun.findUniqueOrThrow({ where: { id }, include: { chunks: true } }),
     };
   }
+  await t.test(
+    'a quota rejection during optional review preserves alternatives and stops further review',
+    async (sub) => {
+      const s = await scenario(
+        'm-012',
+        () => facts(...['le', 'la', 'de'].flatMap((title) => conflict(title).actions)),
+        () =>
+          Response.json(
+            {
+              error: {
+                code: 'credit_balance_exhausted',
+                type: 'insufficient_quota',
+                message: 'private',
+              },
+            },
+            { status: 429 },
+          ),
+      );
+      // This suite only runs the chunk stage. Release the fixture's active-run slot.
+      sub.after(async () => {
+        await db.extractionRun.update({
+          where: { id: s.id },
+          data: { state: 'COMPLETED', progress: 100, finishedAt: new Date() },
+        });
+      });
+      await s.run();
+      const row = await s.read();
+      assert.equal(candidates.parse(row.result).length, 6);
+      assert.partialDeepStrictEqual(row.usage, { calls: 2, escalations: 1, retrievalCalls: 1 });
+    },
+  );
   await t.test('exact duplicates cost one call, no retrieval', async () => {
     const item = action('le', 'S1');
     const s = await scenario(

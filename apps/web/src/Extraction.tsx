@@ -77,6 +77,12 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
       </p>
     );
   const failed = run?.state === 'FAILED';
+  const failureMessage =
+    run?.errorCode === 'PROVIDER_QUOTA_EXHAUSTED'
+      ? t.extraction.quota
+      : run?.errorCode === 'START_FAILED'
+        ? t.extraction.startError
+        : t.extraction.failure;
   const active = run?.state === 'PENDING' || run?.state === 'PROCESSING';
   function launch() {
     const callbacks = {
@@ -114,13 +120,7 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
               : t.extraction.heading}
         </h3>
         <p className="mt-2 mb-4 text-sm leading-6">
-          {failed
-            ? run.errorCode === 'START_FAILED'
-              ? t.extraction.startError
-              : t.extraction.failure
-            : active
-              ? t.extraction.background
-              : t.extraction.description}
+          {failed ? failureMessage : active ? t.extraction.background : t.extraction.description}
         </p>
         {active ? (
           <div className="flex items-center gap-3">

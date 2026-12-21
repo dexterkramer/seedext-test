@@ -10,7 +10,7 @@ import {
 } from '@seedext/db';
 import { z } from 'zod';
 import { reviewItem } from '@seedext/contracts';
-import { BudgetExhausted, candidates, consolidate } from './core.js';
+import { BudgetExhausted, ProviderQuotaExhausted, candidates, consolidate } from './core.js';
 import { simulator } from './simulator.js';
 import { processChunks, scope, type MeetingExtractor } from './pipeline.js';
 
@@ -52,7 +52,7 @@ function observeJob(
 export async function failRun(
   db: Database,
   execution: Execution,
-  errorCode: 'EXTRACTION_FAILED' | 'START_FAILED' | 'BUDGET_EXHAUSTED',
+  errorCode: 'EXTRACTION_FAILED' | 'START_FAILED' | 'BUDGET_EXHAUSTED' | 'PROVIDER_QUOTA_EXHAUSTED',
   metrics?: Metrics,
 ) {
   const failed = await db.$transaction(async (tx) => {
@@ -71,12 +71,12 @@ export async function failRun(
 
 // Never serialize Prisma errors, transcript content or candidates into Temporal history.
 type Telemetry = { metrics: Metrics; logger: ReturnType<typeof createLogger> };
-function activity(
+function activity<T extends Execution = Execution>(
   db: Database,
   telemetry: Telemetry | undefined,
-  operation: (execution: Execution) => Promise<void>,
+  operation: (execution: T) => Promise<void>,
 ) {
-  return async (execution: Execution) => {
+  return async (execution: T) => {
     if (Context.current().info.workflowExecution?.workflowId !== initiationId(execution))
       throw ApplicationFailure.nonRetryable('INVALID_EXECUTION');
     const { attempt, activityType } = Context.current().info;
@@ -86,6 +86,14 @@ function activity(
     try {
       await operation(execution);
     } catch (error) {
+      if (error instanceof ProviderQuotaExhausted) {
+        outcome = 'quota';
+        // Only the separate failure write may retry after a billing rejection.
+        throw ApplicationFailure.nonRetryable(
+          'PROVIDER_QUOTA_EXHAUSTED',
+          'PROVIDER_QUOTA_EXHAUSTED',
+        );
+      }
       outcome = error instanceof BudgetExhausted ? 'budget' : 'failed';
       if (error instanceof BudgetExhausted) {
         await failRun(db, execution, 'BUDGET_EXHAUSTED', telemetry?.metrics).catch(() => {
@@ -237,8 +245,11 @@ export function extractionActivities(
       });
       observeJob(telemetry?.metrics, completed, 'completed');
     }),
-    failExtraction: activity(db, telemetry, (execution) =>
-      failRun(db, execution, 'EXTRACTION_FAILED', telemetry?.metrics),
+    failExtraction: activity(
+      db,
+      telemetry,
+      (execution: Execution & { reason?: 'PROVIDER_QUOTA_EXHAUSTED' }) =>
+        failRun(db, execution, execution.reason ?? 'EXTRACTION_FAILED', telemetry?.metrics),
     ),
   };
 }

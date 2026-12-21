@@ -59,6 +59,7 @@
     "heading": "Actions et décisions",
     "startError": "Le service n’a pas pu démarrer l’extraction.",
     "failure": "L’extraction a échoué. Vous pouvez relancer l’extraction.",
+    "quota": "Le quota du fournisseur d’IA est épuisé. Vérifiez le solde et les limites de dépenses du compte API avant de relancer l’extraction.",
     "background": "Vous pouvez consulter une autre réunion pendant le traitement.",
     "description": "Identifiez les actions et les décisions de cette réunion à partir de sa transcription.",
     "progress": "Progression",
