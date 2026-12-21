@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import { runStatus } from '../packages/contracts/src/extraction.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -103,11 +104,12 @@ test(
         return false;
       }
     });
+    const uuid = fixtureIds(compose, 'seedext');
     const canary = 'private-canary-' + randomUUID();
-    const meetingId = 'm-001';
+    const meetingId = uuid('m-001');
     const headers = {
       'content-type': 'application/json',
-      'x-demo-user-id': 'u-102',
+      'x-demo-user-id': uuid('u-102'),
       'x-request-id': canary,
       authorization: 'Bearer ' + canary,
     };
@@ -121,7 +123,7 @@ test(
     const denied = await fetch(
       base +
         '/trpc/meetings.get?input=' +
-        encodeURIComponent(JSON.stringify({ meetingId: 'm-005' })),
+        encodeURIComponent(JSON.stringify({ meetingId: uuid('m-005') })),
       { headers },
     );
     assert.equal(denied.status, 404);
@@ -135,7 +137,7 @@ test(
     for (let i = 1; i < 60; i++) assert.equal((await fetch(searchURL, { headers })).status, 200);
     assert.equal((await fetch(searchURL, { headers })).status, 429);
     assert.equal(
-      (await fetch(searchURL, { headers: { ...headers, 'x-demo-user-id': 'u-103' } })).status,
+      (await fetch(searchURL, { headers: { ...headers, 'x-demo-user-id': uuid('u-103') } })).status,
       200,
     );
     compose('stop', 'rabbitmq', 'temporal');
@@ -184,7 +186,7 @@ test(
     assert.match(recovered, /measure="completed"\} 1/);
     assert.match(recovered, /measure="charged_input_tokens"\} [1-9]/);
     assert.match(recovered, /seedext_activity_retries_total\{operation="simulateExtraction"\} 1/);
-    for (const value of [canary, runId, correlationId, meetingId, 'u-102'])
+    for (const value of [canary, runId, correlationId, meetingId, uuid('u-102')])
       assert.ok(!recovered.includes(value) && !apiMetrics.includes(value));
     compose('stop', 'postgres');
     assert.equal((await get(base + '/health/live')).status, 200);
@@ -197,7 +199,14 @@ test(
     compose('stop', 'api', 'worker');
     for (const service of ['api', 'worker']) {
       const logs = compose('logs', '--no-log-prefix', service);
-      for (const value of [canary, meetingId, 'u-102', 'postgresql://', 'amqp://', 'local-demo'])
+      for (const value of [
+        canary,
+        meetingId,
+        uuid('u-102'),
+        'postgresql://',
+        'amqp://',
+        'local-demo',
+      ])
         assert.ok(!logs.includes(value));
       assert.ok(logs.includes(correlationId) && logs.includes(runId));
       assert.ok(logs.includes(service === 'worker' ? 'worker.stopped' : 'api.stopping'));

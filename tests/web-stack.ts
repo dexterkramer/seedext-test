@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -26,6 +27,14 @@ export default async function setup(project: TestProject) {
     );
     cli('migrate');
     cli('import');
+    const uuid = fixtureIds(compose);
+    project.provide('ids', {
+      week: uuid('m-001'),
+      bilingual: uuid('m-006'),
+      owner: uuid('u-102'),
+      recipient: uuid('u-101'),
+      foreign: uuid('u-201'),
+    });
     function endpoint(service: string, port: string) {
       const address = compose('port', service, port);
       assert.match(address, /^127\.0\.0\.1:\d+$/);

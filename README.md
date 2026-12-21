@@ -18,15 +18,17 @@ Inspect the import summary with `docker compose logs init`. Stop with `docker co
 
 Expect 2 organizations, 22 users, 12 meetings, 1,435 turns and 10 valid initial shares. The report counts input grants separately from newly created meetings. It rejects the cross-organization declaration from `m-010` to `u-103` and keeps `u-201`. Segment IDs are one-based within a meeting (`s1`, `s2`, …). Only unique participant names resolve. Anonymous labels stay unassigned.
 
+**Upgrading an existing project?** Follow the [UUID migration steps](RUNBOOK.md#upgrading-an-existing-project) before starting. The labels in this guide (such as `m-004` and `u-102`) identify rows in the source files. Choose people by name and meetings by title. The app uses database-specific UUIDs in links and API requests. A reimport keeps these UUIDs. A fresh database generates new ones.
+
 ## Try the workspace
 
 The interface follows the first French or English language in your browser preferences, defaulting to English. Reload after changing preferences. Meeting content stays in its original language.
 
-1. Choose Hugo (`u-102`) in the top right. Open the week 1 meeting (`m-001`) and start extraction. Navigate away or refresh to see persisted progress. A completed run can be reused.
+1. Choose Hugo (`u-102`) in the top right. Open the week 1 meeting (`m-001`), copy its URL and start extraction. Navigate away or refresh to see persisted progress. A completed run can be reused.
 2. Open source evidence on the action. Edit the title, assign it to Hugo, save and approve. Leave the decision in draft. Mark the action complete and open **My actions** to find it again.
 3. Open **Share** and grant access to Antoine (`u-106`). Check **Activity** for the approval and grant.
 4. Switch to Antoine and open the same meeting. Only the approved action is visible. The transcript, drafts, evidence and activity stay private.
-5. Switch back to Hugo and revoke Antoine's access. Return to Antoine and try `/reunions/m-001`. Access is gone. With Inès (`u-103`), `/reunions/m-010` is also denied.
+5. Switch back to Hugo and revoke Antoine's access. Return to Antoine and open the saved URL. Access is gone. As Bruno Lacroix (`u-207`), copy the link to **Point juridique** (`m-010`). Switch to Inès (`u-103`) and open it to verify cross-organization denial.
 
 To test a conflict, open the same item for editing in two tabs as Hugo and Inès. Save different changes in sequence. The second tab keeps the unsaved text for copying and offers to discard and reload. Editing approved content returns it to draft. Access changes take effect on the server immediately. Refresh an already open recipient page to fetch the latest state.
 
@@ -34,7 +36,7 @@ Only the selected public demo ID is remembered in tab session storage. Anyone ca
 
 ## Search and recovery
 
-As Antoine, search for a word in the approved title before revocation. Repeat after revocation to confirm it disappears. As `u-101`, select transcript search and try `the` or `nous` in the bilingual meeting `m-006`. Search results, highlights and counts respect current access.
+As Antoine, search for a word in the approved title before revocation. Repeat after revocation to confirm it disappears. As Camille Roussel (`u-101`), select transcript search and try `the` or `nous` in the bilingual meeting `m-006`. Search results, highlights and counts respect current access.
 
 Simulation matches a small set of French phrases and cites the original turns. Some meetings yield no drafts. Try `SIMULATOR_MODE=fail-first-generation` in the shell before starting Compose, then use a fresh meeting to demonstrate explicit retry. The simulator makes no external model calls. Live quality and cost are unmeasured.
 
@@ -77,7 +79,7 @@ docker compose -p seedext-openai logs --tail 30 worker
 
 Expect a successful initializer, six healthy services and a `worker.ready` event with `"mode":"llm"`. Readiness checks infrastructure. Only a provider call can confirm that inference is available.
 
-Open [the workspace](http://127.0.0.1:5173), select **Hugo Lemaire** (`u-102`) and open [the logistics workshop](http://127.0.0.1:5173/reunions/m-004) in the same tab. Click **Start extraction** once. Check the drafts and their source evidence before approval. The live results can differ from the simulator. The simulator produces one action citing `s1141` and no decisions here.
+Open [the workspace](http://127.0.0.1:5173), select **Hugo Lemaire** (`u-102`) and open **Atelier client – revue des processus logistiques (Groupe Albane)** (`m-004`) in the same tab. Click **Start extraction** once. Check the drafts and their source evidence before approval. The live results can differ from the simulator. The simulator produces one action citing `s1141` and no decisions here.
 
 ### 4. Inspect usage or recover
 

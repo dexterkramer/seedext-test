@@ -179,7 +179,7 @@ Temporal, LangChain and LangGraph are now approved to replace custom orchestrati
 
 ## 5. Domain model and persistence
 
-Use the supplied identifiers where appropriate and enforce referential integrity. Each supplied user belongs to exactly one organization, so use a direct organization foreign key rather than a speculative membership junction table. The Prisma schema and checked-in SQL migrations define the exact types, indexes and constraints.
+Each supplied user belongs to exactly one organization, so use a direct organization foreign key rather than a speculative membership junction table. The Prisma schema and checked-in SQL migrations define the exact types, indexes and constraints.
 
 | Entity | Important fields / relationships |
 |---|---|
@@ -212,6 +212,16 @@ For action assignees, distinguish a resolved internal account (`assigneeUserId`)
 - Meeting owners, account participants, resolved internal assignees and share recipients must belong to the meeting's organization; never trust an ID sent by the browser without validation. External/unknown assignee labels do not imply account access. Forbid cross-tenant share rows with composite foreign keys or equivalent strict constraints, not just application policy.
 - Original transcript text and segment identifiers remain unchanged. Extracted source IDs are validated against the same meeting. Store output snapshots, not duplicated transcript content.
 - Migrations are checked in. Seed/import is repeatable, validates references and emits a concise warning for rejected cross-tenant grants, and does not reset or overwrite human edits. Initial shares are seeded only once; restarting must not resurrect a revoked imported grant. Preserve the source ZIP without alteration.
+
+### Internal and external identifiers
+
+The importer stores the supplied organization, user and meeting keys as `externalId`. The ingest namespace `sourceSystem = "seedext"` is independent of the capture method `Meeting.source` (assistant or import). Organizations are unique by (sourceSystem, externalId). Users and meetings are unique by (organizationId, sourceSystem, externalId). Reimport resolves the same rows and seeds grants only for newly created meetings.
+
+**Code convention.** Generate UUIDv4 primary keys once and use them in foreign keys, DTOs, demo identity headers and links such as `/reunions/:meetingId`. Prisma generates these UUIDs and PostgreSQL validates their canonical text representation. Use the scoped external key only at ingestion or in explicitly scoped operational reports. Never infer identity from a title, name or URL label. There is no separate public ID. A UUID does not grant access. Apply tenant and CASL filters before reading or writing any resource.
+
+The segment and guest labels remain local to each meeting. `TranscriptSegment.externalId` references a guest within that meeting. It is unrelated to the import key. Composite keys still identify memberships, grants, revisions and chunks.
+
+The [offline upgrade](RUNBOOK.md#upgrading-an-existing-project) maps existing IDs in one transaction. Cascades update foreign keys. Targeted rewrites update user references in audit targets, revision snapshots and extraction candidates. Original transcript bytes, free text, versions and run IDs stay intact. Old bookmarks and saved demo identities must be reselected. A pre-upgrade fingerprint may prevent reuse of a chunk on retry.
 
 ## 6. Identity and authorization
 

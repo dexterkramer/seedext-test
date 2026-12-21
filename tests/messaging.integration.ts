@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -40,6 +41,7 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
   });
   cli('migrate');
   cli('import');
+  const uuid = fixtureIds(compose);
   function endpoint() {
     const address = compose('port', 'rabbitmq', '5672');
     assert.match(address, /^127\.0\.0\.1:\d+$/);
@@ -77,7 +79,7 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
     assert.equal(result.stdout, '');
   });
 
-  const meeting = await db.meeting.findUniqueOrThrow({ where: { id: 'm-001' } });
+  const meeting = await db.meeting.findUniqueOrThrow({ where: { id: uuid('m-001') } });
   const runId = randomUUID();
   const event = { runId, generation: 1, correlationId: randomUUID() };
   const run = {

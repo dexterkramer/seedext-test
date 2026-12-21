@@ -2,7 +2,11 @@ import { expect, test } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { retryInput, runStatus, statusInput } from './extraction.js';
 
-const key = { meetingId: 'm-001', runId: randomUUID(), generation: 1 };
+const key = {
+  meetingId: '00000000-0000-4000-8000-000000000001',
+  runId: randomUUID(),
+  generation: 1,
+};
 test('retry requires a run, meeting and positive generation, with no authority fields', () => {
   expect(retryInput.parse(key)).toEqual(key);
   for (const change of [

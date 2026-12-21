@@ -54,15 +54,21 @@ enum ActorType {
 }
 
 model Organization {
-  id       String    @id
-  name     String
-  sector   String
-  users    User[]
-  meetings Meeting[]
+  id           String    @id @default(uuid())
+  externalId   String
+  sourceSystem String
+  name         String
+  sector       String
+  users        User[]
+  meetings     Meeting[]
+
+  @@unique([sourceSystem, externalId])
 }
 
 model User {
-  id             String               @id
+  id             String               @id @default(uuid())
+  externalId     String
+  sourceSystem   String
   organizationId String
   organization   Organization         @relation(fields: [organizationId], references: [id])
   name           String
@@ -79,10 +85,13 @@ model User {
   events         AuditEvent[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, sourceSystem, externalId])
 }
 
 model Meeting {
-  id                   String                @id
+  id                   String                @id @default(uuid())
+  externalId           String
+  sourceSystem         String
   organizationId       String
   organization         Organization          @relation(fields: [organizationId], references: [id])
   ownerId              String
@@ -102,6 +111,7 @@ model Meeting {
   events               AuditEvent[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, sourceSystem, externalId])
 }
 
 model MeetingParticipant {

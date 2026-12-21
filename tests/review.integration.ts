@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -13,27 +14,28 @@ import { privateFields, snapshot } from '../apps/api/src/items/projection.js';
 import { http } from './http.js';
 import { testStack } from './stack.js';
 
-const owner = 'u-105',
-  participant = 'u-104',
-  recipient = 'u-101',
-  foreign = 'u-201';
-const meeting = { meetingId: 'm-005' };
-const grant = { ...meeting, recipientId: recipient };
-const action = { ...meeting, itemId: 'action' };
-const decision = { ...meeting, itemId: 'decision' };
-const approve = { type: 'review', reviewState: 'APPROVED' };
-const done = { type: 'status', actionStatus: 'DONE' };
-const edit = (fields: object) => ({ type: 'edit', fields: { kind: 'ACTION', ...fields } });
-const command = (key: typeof action, expectedVersion: number, change: object) => ({
-  ...key,
-  expectedVersion,
-  change,
-});
-
 test('review and sharing over tRPC and PostgreSQL', async (t) => {
-  const { base, db, cli } = await testStack(t);
+  const { compose, base, db, cli } = await testStack(t);
   cli('migrate');
   cli('import');
+  const uuid = fixtureIds(compose);
+  const owner = uuid('u-105'),
+    participant = uuid('u-104'),
+    recipient = uuid('u-101'),
+    foreign = uuid('u-201');
+  const meeting = { meetingId: uuid('m-005') };
+  const grant = { ...meeting, recipientId: recipient };
+  const action = { ...meeting, itemId: 'action' };
+  const decision = { ...meeting, itemId: 'decision' };
+  const approve = { type: 'review', reviewState: 'APPROVED' };
+  const done = { type: 'status', actionStatus: 'DONE' };
+  const edit = (fields: object) => ({ type: 'edit', fields: { kind: 'ACTION', ...fields } });
+  const command = (key: typeof action, expectedVersion: number, change: object) => ({
+    ...key,
+    expectedVersion,
+    change,
+  });
+
   const request = http(base);
   const update = async (user: string, input: object) =>
     reviewItem.parse(await request('items.update', user, input));
@@ -47,7 +49,7 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
     activityEvent.array().parse(await request('meetings.activity', participant, meeting));
 
   // Deterministic generated-state fixtures, isolated from the real importer.
-  for (const meetingId of ['m-005', 'm-006']) {
+  for (const meetingId of [uuid('m-005'), uuid('m-006')]) {
     const m = await db.meeting.findUniqueOrThrow({ where: { id: meetingId } });
     const scope = { meetingId, organizationId: m.organizationId };
     const run = await db.extractionRun.create({
@@ -62,7 +64,7 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
         state: 'COMPLETED',
       },
     });
-    for (const id of meetingId === 'm-005' ? ['action', 'decision'] : ['other']) {
+    for (const id of meetingId === uuid('m-005') ? ['action', 'decision'] : ['other']) {
       const isAction = id !== 'decision';
       const item = await db.meetingItem.create({
         data: {
@@ -100,7 +102,7 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
     await request(
       'items.update',
       owner,
-      command({ ...action, meetingId: 'm-006' }, 1, approve),
+      command({ ...action, meetingId: uuid('m-006') }, 1, approve),
       'NOT_FOUND',
     );
     await request('items.update', owner, command(decision, 1, done), 'BAD_REQUEST');
@@ -125,7 +127,7 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
     for (const path of ['shares.grant', 'shares.revoke'])
       await request(path, participant, grant, 'FORBIDDEN');
     await request('shares.list', participant, meeting, 'FORBIDDEN');
-    for (const recipientId of [foreign, owner, participant, 'u-999'])
+    for (const recipientId of [foreign, owner, participant, '00000000-0000-4000-8000-000000000999'])
       await request('shares.grant', owner, { ...meeting, recipientId }, 'BAD_REQUEST');
     assert.equal((await events()).length, 0);
     assert.equal((await history('action')).length, 1);
@@ -315,10 +317,10 @@ test('review and sharing over tRPC and PostgreSQL', async (t) => {
         ['other'],
       );
       assert.equal((await events()).filter((e) => e.eventType === 'SHARE_REVOKED').length, 1);
-      const imported = { meetingId: 'm-010', recipientId: 'u-201' };
-      await request('shares.revoke', 'u-207', imported);
+      const imported = { meetingId: uuid('m-010'), recipientId: uuid('u-201') };
+      await request('shares.revoke', uuid('u-207'), imported);
       cli('import');
-      await request('meetings.get', 'u-201', { meetingId: 'm-010' }, 'NOT_FOUND');
+      await request('meetings.get', uuid('u-201'), { meetingId: uuid('m-010') }, 'NOT_FOUND');
     },
   );
 });

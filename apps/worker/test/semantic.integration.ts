@@ -1,3 +1,4 @@
+import { fixtureIds } from '../../../tests/fixture-ids.js';
 import { Metrics } from '@seedext/observability';
 import { collectJobs } from '../src/operations.js';
 import assert from 'node:assert/strict';
@@ -20,10 +21,11 @@ const conflict = (title = 'le') =>
   facts(action(title, 'S1'), action(title, null), action(title, 'S1'));
 
 test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', async (t) => {
-  const { db, cli } = await testStack(t);
+  const { compose, db, cli } = await testStack(t);
   const metrics = new Metrics();
   cli('migrate');
   cli('import');
+  const uuid = fixtureIds(compose);
   async function scenario(
     meetingId: string,
     primary: () => unknown,
@@ -84,7 +86,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     'a quota rejection during optional review preserves alternatives and stops further review',
     async (sub) => {
       const s = await scenario(
-        'm-012',
+        uuid('m-012'),
         () => facts(...['le', 'la', 'de'].flatMap((title) => conflict(title).actions)),
         () =>
           Response.json(
@@ -114,7 +116,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
   await t.test('exact duplicates cost one call, no retrieval', async () => {
     const item = action('le', 'S1');
     const s = await scenario(
-      'm-002',
+      uuid('m-002'),
       () => facts(item, item),
       () => assert.fail(),
     );
@@ -128,7 +130,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     async () => {
       let evidence: Line[] = [];
       const s = await scenario(
-        'm-006',
+        uuid('m-006'),
         () => conflict(),
         (lines) => {
           evidence = lines;
@@ -140,7 +142,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       assert.ok(evidence.length > 1 && evidence.length <= 4);
       for (const [position, , text] of evidence) {
         const row = await db.transcriptSegment.findFirstOrThrow({
-          where: { meetingId: 'm-006', position },
+          where: { meetingId: uuid('m-006'), position },
         });
         assert.ok(text === row.text);
       }
@@ -164,11 +166,11 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     },
   );
   for (const [meeting, title, limits, expected] of [
-    ['m-003', 'zzznomatch', {}, 1],
-    ['m-005', 'le', { maxRetrievedTokens: 1 }, 1],
-    ['m-007', 'le', { maxLlmCalls: 1 }, 1],
-    ['m-008', 'le', { maxEscalations: 0 }, 1],
-    ['m-009', 'le', {}, 2],
+    [uuid('m-003'), 'zzznomatch', {}, 1],
+    [uuid('m-005'), 'le', { maxRetrievedTokens: 1 }, 1],
+    [uuid('m-007'), 'le', { maxLlmCalls: 1 }, 1],
+    [uuid('m-008'), 'le', { maxEscalations: 0 }, 1],
+    [uuid('m-009'), 'le', {}, 2],
   ] as const)
     await t.test(
       'retain alternatives on no match, exhausted limits or invalid review ' + meeting,
@@ -190,7 +192,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     'only repeated invalid output escalates, then exact repair is reusable',
     async () => {
       const s = await scenario(
-        'm-010',
+        uuid('m-010'),
         () => ({}),
         () => facts(action('reviewed', null)),
       );
@@ -211,7 +213,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     'distinct conflicts sharing a source spend separate calls and no retry slots',
     async () => {
       const s = await scenario(
-        'm-012',
+        uuid('m-012'),
         () => facts(...['le', 'la', 'de'].flatMap((title) => conflict(title).actions)),
         () => facts(),
         { maxRetries: 0 },
@@ -230,7 +232,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
   );
   await t.test('invalid repair never commits and cannot exceed the cumulative cap', async () => {
     const s = await scenario(
-      'm-011',
+      uuid('m-011'),
       () => ({}),
       () => ({}),
       { maxLlmCalls: 3 },
@@ -244,8 +246,8 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
   await t.test(
     'loss of private access after primary prevents FTS and escalation even with a share',
     async () => {
-      const meetingId = 'm-001',
-        userId = 'u-101';
+      const meetingId = uuid('m-001'),
+        userId = uuid('u-101');
       const s = await scenario(
         meetingId,
         async () => {
@@ -289,6 +291,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       for (const stage of ['primary', 'schema', 'conflict', 'retrieve'])
         assert.ok(text.includes('operation="' + stage + '"'), stage);
       assert.ok(!/m-00|u-10|gpt-4|invented/.test(text));
+      assert.ok(!/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/i.test(text));
     },
   );
 });

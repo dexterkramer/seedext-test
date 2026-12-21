@@ -15,7 +15,10 @@ SELECT r.id, r.state, r."errorCode", r.generation,
        r.usage->>'cachedInputTokens' AS cached_input,
        r.usage->>'reportedOutputTokens' AS reported_output,
        (r.usage->>'reportedInputTokens')::bigint + (r.usage->>'reportedOutputTokens')::bigint AS reported_total
-FROM "ExtractionRun" r WHERE r."meetingId"='m-004' ORDER BY r."createdAt" DESC;
+FROM "ExtractionRun" r JOIN "Meeting" m ON m.id = r."meetingId"
+JOIN "Organization" o ON o.id = m."organizationId"
+WHERE o."sourceSystem" = 'seedext' AND o."externalId" = 'org-tilleul'
+  AND m."sourceSystem" = 'seedext' AND m."externalId" = 'm-004' ORDER BY r."createdAt" DESC;
 \x off
 SELECT r.id, h.n AS call, h.item->>'model' AS model, h.item->>'reason' AS reason,
        h.item->>'status' AS status, h.item->>'estimated' AS estimated,
@@ -23,5 +26,8 @@ SELECT r.id, h.n AS call, h.item->>'model' AS model, h.item->>'reason' AS reason
        h.item->>'outputTokens' AS output, h.item->>'elapsedMs' AS ms
 FROM "ExtractionRun" r CROSS JOIN LATERAL
 jsonb_array_elements(r.usage->'history') WITH ORDINALITY AS h(item,n)
-WHERE r."meetingId"='m-004' ORDER BY r."createdAt" DESC, h.n;
+JOIN "Meeting" m ON m.id = r."meetingId"
+JOIN "Organization" o ON o.id = m."organizationId"
+WHERE o."sourceSystem" = 'seedext' AND o."externalId" = 'org-tilleul'
+  AND m."sourceSystem" = 'seedext' AND m."externalId" = 'm-004' ORDER BY r."createdAt" DESC, h.n;
 COMMIT;

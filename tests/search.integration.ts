@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { itemPage, transcriptPage, viewerSchema } from '../packages/contracts/src/index.js';
@@ -9,6 +10,7 @@ test('scoped PostgreSQL search over HTTP and bound evidence tools', async (t) =>
   const { db, base, cli, compose } = await testStack(t);
   cli('migrate');
   cli('import');
+  const uuid = fixtureIds(compose);
   const request = http(base);
   const items = async (user: string, input: object) =>
     itemPage.parse(await request('search.items', user, input));
@@ -17,7 +19,7 @@ test('scoped PostgreSQL search over HTTP and bound evidence tools', async (t) =>
       await request('search.transcripts', user, { meetingId, query, limit: 2, offset }),
     );
   const empty = { total: 0, rows: [] };
-  for (const meetingId of ['m-001', 'm-010']) {
+  for (const meetingId of [uuid('m-001'), uuid('m-010')]) {
     const m = await db.meeting.findUniqueOrThrow({ where: { id: meetingId } });
     const scope = { meetingId, organizationId: m.organizationId };
     const run = await db.extractionRun.create({
@@ -48,7 +50,7 @@ test('scoped PostgreSQL search over HTTP and bound evidence tools', async (t) =>
       });
     }
   }
-  const scope = { meetingId: 'm-001' };
+  const scope = { meetingId: uuid('m-001') };
   const query = { ...scope, query: 'launch' };
   await t.test(
     'both GIN indexes exist and invalid scopes, dates and limits fail closed',
@@ -66,95 +68,95 @@ test('scoped PostgreSQL search over HTTP and bound evidence tools', async (t) =>
         { query: ' ' },
         { query: 'a'.repeat(121) },
       ])
-        await request('search.items', 'u-102', bad, 'BAD_REQUEST');
-      assert.deepEqual(await items('u-102', { query: "' OR 1=1 --" }), empty);
+        await request('search.items', uuid('u-102'), bad, 'BAD_REQUEST');
+      assert.deepEqual(await items(uuid('u-102'), { query: "' OR 1=1 --" }), empty);
     },
   );
   await t.test(
     'bilingual stop words, pagination, private HR and shared transcript isolation',
     async () => {
-      const first = await transcript('u-101', 'm-006', 'THE');
+      const first = await transcript(uuid('u-101'), uuid('m-006'), 'THE');
       assert.equal(first.rows.length, 2);
       assert.ok(first.total > 2);
       assert.match(first.rows[0]!.excerpt, /⟦the⟧/i);
-      const next = await transcript('u-106', 'm-006', 'the', 2);
+      const next = await transcript(uuid('u-106'), uuid('m-006'), 'the', 2);
       assert.equal(first.total, next.total);
       assert.ok(next.rows.every((r) => !first.rows.some((other) => other.id === r.id)));
-      assert.ok((await transcript('u-106', 'm-006', 'nous')).total > 0);
-      assert.ok((await transcript('u-103', 'm-001')).total > 0);
+      assert.ok((await transcript(uuid('u-106'), uuid('m-006'), 'nous')).total > 0);
+      assert.ok((await transcript(uuid('u-103'), uuid('m-001'))).total > 0);
       for (const [id, m] of [
-        ['u-101', 'm-001'],
-        ['u-101', 'm-005'],
-        ['u-103', 'm-010'],
-        ['u-201', 'm-010'],
-        ['u-106', 'm-001'],
+        [uuid('u-101'), uuid('m-001')],
+        [uuid('u-101'), uuid('m-005')],
+        [uuid('u-103'), uuid('m-010')],
+        [uuid('u-201'), uuid('m-010')],
+        [uuid('u-106'), uuid('m-001')],
       ] as const)
         assert.deepEqual(await transcript(id, m), empty);
     },
   );
   await t.test('ranked and structured results, exact totals and grants at read time', async () => {
-    const top = await items('u-103', { ...query, limit: 1 });
+    const top = await items(uuid('u-103'), { ...query, limit: 1 });
     assert.equal(top.total, 3);
     assert.equal(top.rows[0]!.title, 'Roadmap');
     assert.match(top.rows[0]!.excerpt, /⟦launch⟧/);
     assert.equal(
-      (await items('u-102', { ...scope, kind: 'DECISION', reviewState: 'REJECTED' })).total,
+      (await items(uuid('u-102'), { ...scope, kind: 'DECISION', reviewState: 'REJECTED' })).total,
       1,
     );
-    assert.deepEqual(await items('u-102', { ...query, offset: 3 }), { total: 3, rows: [] });
+    assert.deepEqual(await items(uuid('u-102'), { ...query, offset: 3 }), { total: 3, rows: [] });
     const day = '2026-10-05';
-    const filtered = await items('u-101', {
+    const filtered = await items(uuid('u-101'), {
       kind: 'ACTION',
       actionStatus: 'OPEN',
-      assigneeId: 'u-102',
+      assigneeId: uuid('u-102'),
       from: day,
       to: day,
     });
     assert.equal(filtered.total, 1);
-    assert.deepEqual(await items('u-102', { ...query, to: '2026-10-04' }), empty);
-    assert.deepEqual(await items('u-101', { query: 'hidden' }), empty);
-    assert.deepEqual(await items('u-106', query), empty);
-    assert.deepEqual(await items('u-103', { meetingId: 'm-010' }), empty);
-    assert.equal((await items('u-201', { query: 'roadmap' })).total, 1);
-    assert.equal((await items('u-101', query)).total, 1);
-    await request('shares.revoke', 'u-102', { ...scope, recipientId: 'u-101' });
-    assert.deepEqual(await items('u-101', query), empty);
+    assert.deepEqual(await items(uuid('u-102'), { ...query, to: '2026-10-04' }), empty);
+    assert.deepEqual(await items(uuid('u-101'), { query: 'hidden' }), empty);
+    assert.deepEqual(await items(uuid('u-106'), query), empty);
+    assert.deepEqual(await items(uuid('u-103'), { meetingId: uuid('m-010') }), empty);
+    assert.equal((await items(uuid('u-201'), { query: 'roadmap' })).total, 1);
+    assert.equal((await items(uuid('u-101'), query)).total, 1);
+    await request('shares.revoke', uuid('u-102'), { ...scope, recipientId: uuid('u-101') });
+    assert.deepEqual(await items(uuid('u-101'), query), empty);
     await db.meetingItem.update({
       where: { id: top.rows[0]!.id },
       data: { description: 'replacement' },
     });
-    assert.equal((await items('u-103', query)).total, 2);
-    assert.equal((await items('u-103', { query: 'replacement' })).total, 1);
+    assert.equal((await items(uuid('u-103'), query)).total, 2);
+    assert.equal((await items(uuid('u-103'), { query: 'replacement' })).total, 1);
   });
-  const viewer = viewerSchema.parse(await request('viewer.me', 'u-101'));
-  const tools = evidenceTools(db, viewer, 'm-006');
+  const viewer = viewerSchema.parse(await request('viewer.me', uuid('u-101')));
+  const tools = evidenceTools(db, viewer, uuid('m-006'));
   await t.test('bound scope, exact references, deduplication and cumulative limits', async () => {
     for (const bad of [
-      { meetingId: 'm-005' },
+      { meetingId: uuid('m-005') },
       { organizationId: 'x' },
       { limit: 6 },
       { sql: 'select' },
     ])
       assert.throws(() => tools.searchTranscript({ query: 'the', ...bad }));
-    assert.throws(() => tools.getSegments({ ids: ['s1'], meetingId: 'm-001' }));
+    assert.throws(() => tools.getSegments({ ids: ['s1'], meetingId: uuid('m-001') }));
     await assert.rejects(
-      evidenceTools(db, viewer, 'm-005').getSegments({ ids: ['s1'] }),
+      evidenceTools(db, viewer, uuid('m-005')).getSegments({ ids: ['s1'] }),
       /NOT_FOUND/,
     );
     await assert.rejects(
-      evidenceTools(db, viewer, 'm-005').searchTranscript({ query: 'le' }),
+      evidenceTools(db, viewer, uuid('m-005')).searchTranscript({ query: 'le' }),
       /NOT_FOUND/,
     );
     const [row] = await tools.getSegments({ ids: ['s1', 's999999'] });
     const ref = await db.transcriptSegment.findFirstOrThrow({
-      where: { meetingId: 'm-006', id: 's1' },
+      where: { meetingId: uuid('m-006'), id: 's1' },
     });
     assert.ok(row?.excerpt === ref.text);
     const hits = await tools.searchTranscript({ query: 'the', limit: 2 });
     assert.ok(hits.length > 0 && hits.length <= 2 && hits.every((r) => r.id !== 's1'));
     assert.deepEqual(await tools.searchTranscript({ query: 'the', limit: 2 }), []);
     await assert.rejects(tools.getSegments({ ids: ['s2'] }), /RETRIEVAL_LIMIT/);
-    const bounded = evidenceTools(db, viewer, 'm-006');
+    const bounded = evidenceTools(db, viewer, uuid('m-006'));
     let size = 0;
     for (let i = 1; i <= 11; i += 5) {
       const result = await bounded.getSegments({
@@ -166,6 +168,6 @@ test('scoped PostgreSQL search over HTTP and bound evidence tools', async (t) =>
   });
   await t.test('database failure returns a safe API error', async () => {
     compose('stop', 'postgres');
-    await request('search.items', 'u-102', query, 'INTERNAL_SERVER_ERROR');
+    await request('search.items', uuid('u-102'), query, 'INTERNAL_SERVER_ERROR');
   });
 });

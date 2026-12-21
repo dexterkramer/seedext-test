@@ -10,11 +10,15 @@ vi.hoisted(() => {
 });
 
 const directory = [
-  { id: 'u-101', name: 'Alice' },
-  { id: 'u-102', name: 'Bob' },
+  { id: '00000000-0000-4000-8000-000000000101', name: 'Alice' },
+  { id: '00000000-0000-4000-8000-000000000102', name: 'Bob' },
 ];
-const summary = { id: 'm-001', title: 'Réunion privée', startedAt: '2026-10-01T10:00:00Z' };
-const other = { ...summary, id: 'm-002', title: 'Autre réunion' };
+const summary = {
+  id: '00000000-0000-4000-8000-000000000001',
+  title: 'Réunion privée',
+  startedAt: '2026-10-01T10:00:00Z',
+};
+const other = { ...summary, id: '00000000-0000-4000-8000-000000000002', title: 'Autre réunion' };
 const detail = {
   ...summary,
   access: 'owner',
@@ -58,9 +62,12 @@ test('switch aborts the old transcript and clears private content even on a late
   let finish!: (data: unknown) => void;
   let pending: AbortSignal | undefined;
   const paths = mount((path, id, signal) => {
-    if (path === 'meetings.list') return id === 'u-101' ? [summary] : [other];
+    if (path === 'meetings.list')
+      return id === '00000000-0000-4000-8000-000000000101' ? [summary] : [other];
     if (path === 'meetings.get')
-      return id === 'u-101' ? detail : { ...other, access: 'shared', results: [] };
+      return id === '00000000-0000-4000-8000-000000000101'
+        ? detail
+        : { ...other, access: 'shared', results: [] };
     if (path === 'meetings.transcript') {
       pending = signal;
       return new Promise((resolve) => {
@@ -73,7 +80,7 @@ test('switch aborts the old transcript and clears private content even on a late
   expect(screen.getByText('Actions and decisions')).toBeTruthy();
   expect(pending?.aborted).toBe(false);
   fireEvent.change(screen.getByLabelText('Demo user'), {
-    target: { value: 'u-102' },
+    target: { value: '00000000-0000-4000-8000-000000000102' },
   });
   await screen.findByText('Read-only');
   expect(pending?.aborted).toBe(true);
@@ -85,7 +92,7 @@ test('switch aborts the old transcript and clears private content even on a late
   expect(screen.queryAllByText(summary.title)).toHaveLength(0);
   expect(paths.filter((path) => path === 'extraction.status')).toHaveLength(1);
   expect(paths.filter((path) => path === 'meetings.transcript')).toHaveLength(1);
-  expect(Object.values(sessionStorage)).toEqual(['u-102']);
+  expect(Object.values(sessionStorage)).toEqual(['00000000-0000-4000-8000-000000000102']);
 });
 
 test('provider quota explains recovery and waits for manual retry', async () => {
@@ -134,7 +141,7 @@ test('validates external assignments and clears private forms on a viewer change
   const paths = mount((path, id) => {
     if (path === 'meetings.list') return [summary];
     if (path === 'meetings.get')
-      return id === 'u-101'
+      return id === '00000000-0000-4000-8000-000000000101'
         ? {
             ...detail,
             results: [
@@ -164,13 +171,17 @@ test('validates external assignments and clears private forms on a viewer change
   fireEvent.click(screen.getByText('Save changes'));
   await screen.findByRole('alert');
   expect(paths).not.toContain('items.update');
-  fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-102' } });
+  fireEvent.change(screen.getByLabelText('Demo user'), {
+    target: { value: '00000000-0000-4000-8000-000000000102' },
+  });
   await screen.findByText('Read-only');
   expect(screen.queryByDisplayValue('Private correction')).toBeNull();
   expect(screen.queryByText('Activity')).toBeNull();
   expect(screen.queryByText('Share')).toBeNull();
   expect(paths.filter((path) => path === 'meetings.colleagues')).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-101' } });
+  fireEvent.change(screen.getByLabelText('Demo user'), {
+    target: { value: '00000000-0000-4000-8000-000000000101' },
+  });
   fireEvent.click(await screen.findByText('Edit'));
   expect((await screen.findByLabelText<HTMLInputElement>('Title')).value).toBe('Check delivery');
 });
@@ -182,7 +193,9 @@ test('switching identities cancels pending search terms before dispatch', async 
   vi.useFakeTimers();
   try {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'confidential' } });
-    fireEvent.change(screen.getByLabelText('Demo user'), { target: { value: 'u-102' } });
+    fireEvent.change(screen.getByLabelText('Demo user'), {
+      target: { value: '00000000-0000-4000-8000-000000000102' },
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(500);
     });

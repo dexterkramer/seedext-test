@@ -621,3 +621,25 @@ access for drafts. Assignment alone confers no rights.
   `pnpm test:e2e` passed the Chrome simulator journey. No final failures
   or skips. The Vite bundle warning remains. Native macOS, live model
   inference and hosted CI were not exercised.
+
+## M16 follow-up — 2026-12-21 — UUID migration verified in isolation
+
+- At the user's request, organizations, users and meetings now use UUIDv4
+  keys. Preserve source IDs separately and scope import uniqueness by
+  source system and, for meetings and users, organization. Updated API
+  contracts, browser navigation, m-004 reporting, guides and coding rules.
+  Slugs remain optional future work in NEXT.
+- Tested a populated pre-upgrade schema, rollback on active extraction,
+  foreign keys, structured assignment references, audit targets, unchanged
+  free text and restoration of history protections. Reimport keeps UUIDs,
+  human edits and revoked grants. Existing bookmarks require replacement.
+- The first format command combined paths into one argument. Retried with
+  separate paths. Type checking caught missing provenance on my CASL test
+  fixture. Added both fields and repeated the checks.
+- `pnpm data:inspect` and `pnpm verify` passed 4 fixture checks, 105 Vitest
+  tests, the asset check, types, lint and 7 builds. Checked 21 local links.
+  `pnpm test:integration` passed 87 Node tests and 1 React test against
+  PostgreSQL, RabbitMQ and Temporal. `pnpm test:operations` passed 2 Docker
+  checks. `pnpm test:e2e` passed 1 Chrome journey including the UUID route.
+  No final failures or skips. Vite still warns about bundle size. No hosted
+  CI, live inference or migration of the user's running project.

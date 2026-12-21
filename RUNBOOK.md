@@ -2,9 +2,17 @@
 
 Start with the [demo and verification commands](README.md). Run commands from the repository root.
 
+## Upgrading an existing project
+
+1. Before deploying the new images, stop new requests and let all extractions finish. Run `docker compose -p NAME exec -T postgres psql -U seedext -d seedext -c 'SELECT state, count(*) FROM "ExtractionRun" GROUP BY state'` in Bash with the existing project name. In PowerShell, pipe the single-quoted SQL into the same command without `-c`. Wait until no runs are PENDING or PROCESSING. Keep a verified database backup.
+2. Run `docker compose -p NAME down` without `--volumes`. Restart with the same project and provider mode. Use `docker compose -p NAME up --build` for simulation or the [OpenAI launcher](README.md#optional-openai-extraction) with that project name. The initializer applies the migration before importing. Keep old API and worker versions offline.
+3. Check `docker compose -p NAME logs init`. A full existing import should report zero newly created meetings. Reload the workspace at its root, select the demo identity again, reopen meetings and replace old bookmarks. Legacy IDs are rejected by the API. Verify previous corrections, share revocations and evidence before accepting requests.
+
+The migration aborts on active runs. If Prisma reports a failed deployment, inspect the migration state and confirm rollback before resolving it. Preserve the volumes and backup. Downgrading the images alone cannot restore the old keys.
+
 ## Search meetings
 
-Open **Search** as `u-101`. Choose **Transcript**, select the bilingual meeting (`m-006`) and try `the` and `nous` separately. Select a match to open its meeting. Switch to **Actions and decisions** to filter by meeting, meeting date (inclusive Paris dates), type, review state, action status or internal assignee. Text is optional for items. Try a word from an approved title as a recipient, then repeat after revocation.
+Open **Search** as Camille Roussel (`u-101`). Choose **Transcript**, select the bilingual meeting (`m-006`) and try `the` and `nous` separately. Select a match to open its meeting. Switch to **Actions and decisions** to filter by meeting, meeting date (inclusive Paris dates), type, review state, action status or internal assignee. Text is optional for items. Try a word from an approved title as a recipient, then repeat after revocation.
 
 `search.items` and `search.transcripts` return ranked pages, highlights and totals within current access. Only owners and participants can search transcripts. Shares expose approved items only. Structured filters live in the page URL. Search terms stay out of navigation history and clear on leaving the page. The tRPC GET request includes the terms, so avoid logging request URLs.
 
@@ -16,23 +24,25 @@ The standalone read-only evidence functions are internal. Each binding checks pr
 
 This local demo lets anyone select a synthetic identity with the `x-demo-user-id` header. Keep it on localhost. The API resolves organization and role from PostgreSQL on each request. Admins have no automatic meeting access.
 
+In the shell examples, replace `USER_UUID` with the ID of Hélène Moreau from `demo.listUsers`. Replace `MEETING_UUID` with the ID of **Point juridique** from her `meetings.list`. These values are specific to your database.
+
 ```sh
 curl http://127.0.0.1:3000/trpc/demo.listUsers
-curl -H "x-demo-user-id: u-201" http://127.0.0.1:3000/trpc/viewer.me
-curl -H "x-demo-user-id: u-201" http://127.0.0.1:3000/trpc/meetings.list
-curl -H "x-demo-user-id: u-201" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22m-010%22%7D"
+curl -H "x-demo-user-id: USER_UUID" http://127.0.0.1:3000/trpc/viewer.me
+curl -H "x-demo-user-id: USER_UUID" http://127.0.0.1:3000/trpc/meetings.list
+curl -H "x-demo-user-id: USER_UUID" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22MEETING_UUID%22%7D"
 ```
 
 For `m-010`, recipient `u-201` sees minimal metadata and approved summaries (empty on a fresh import). Change the procedure to `meetings.transcript` with the same input to see a 403. Participant `u-206` can read the transcript. Foreign user `u-103` gets 404 for both procedures, just like an unknown meeting. Missing or invalid identities get 401 on protected reads. The public demo selector returns only names and IDs.
 
 ## Try simulated extraction
 
-Owners and participants can request extraction, check progress and retry a failed run. For example, run these commands against the local demo and repeat the status query until completion.
+Owners and participants can request extraction, check progress and retry a failed run. For example, run these commands against the local demo and repeat the status query until completion. Use Hugo Lemaire’s UUID for `OWNER_UUID` and the week 1 meeting UUID for `WEEK_UUID`.
 
 ```sh
-curl -H "x-demo-user-id: u-102" -H "content-type: application/json" -d '{"meetingId":"m-001"}' http://127.0.0.1:3000/trpc/extraction.request
-curl -H "x-demo-user-id: u-102" "http://127.0.0.1:3000/trpc/extraction.status?input=%7B%22meetingId%22%3A%22m-001%22%7D"
-curl -H "x-demo-user-id: u-102" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22m-001%22%7D"
+curl -H "x-demo-user-id: OWNER_UUID" -H "content-type: application/json" -d '{"meetingId":"WEEK_UUID"}' http://127.0.0.1:3000/trpc/extraction.request
+curl -H "x-demo-user-id: OWNER_UUID" "http://127.0.0.1:3000/trpc/extraction.status?input=%7B%22meetingId%22%3A%22WEEK_UUID%22%7D"
+curl -H "x-demo-user-id: OWNER_UUID" "http://127.0.0.1:3000/trpc/meetings.get?input=%7B%22meetingId%22%3A%22WEEK_UUID%22%7D"
 ```
 
 The request commits a run, audit event and outbox row together. Status returns the latest run or null and optionally accepts a `runId` for that meeting. Progress goes from `PENDING` through `PROCESSING` to `COMPLETED` or `FAILED`. Repeating a request for the same meeting, transcript and simulator versions reuses the run and preserves edits. Shared recipients see approved items only.
@@ -72,11 +82,11 @@ Run `pnpm test:api` to exercise review with deterministic actions and decisions 
 | `shares.list`, `shares.grant`, `shares.revoke` | Owner                | Manage results-only access for same-organization nonparticipants                                                         |
 | `items.myActions`                              | Selected viewer      | List assigned actions across accessible meetings, including drafts for owners and participants, excluding rejected items |
 
-Use the version returned by `meetings.get` as `expectedVersion` when posting JSON to `/trpc/items.update`. For example, replace the item ID and version below with a current action.
+Use the version returned by `meetings.get` as `expectedVersion` when posting JSON to `/trpc/items.update`. For example, replace the meeting UUID, item ID and version below with a current action.
 
 ```json
 {
-  "meetingId": "m-005",
+  "meetingId": "MEETING_UUID",
   "itemId": "action",
   "expectedVersion": 1,
   "change": { "type": "edit", "fields": { "kind": "ACTION", "title": "Send the agenda" } }

@@ -26,6 +26,7 @@ afterEach(() => {
 });
 
 test('live viewer navigation, failure, explicit retry, reload and recipient isolation', async () => {
+  const ids = inject('ids');
   const realFetch = globalThis.fetch;
   const requests: string[] = [];
   // Supply the browser origin for Node fetch. All tRPC responses come from the real API.
@@ -36,7 +37,7 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   });
   const open = () =>
     render(
-      <MemoryRouter initialEntries={['/reunions/m-001']}>
+      <MemoryRouter initialEntries={['/reunions/' + ids.week]}>
         <App />
       </MemoryRouter>,
     );
@@ -48,7 +49,7 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   await screen.findByText('Lecture seule');
   expect(screen.queryByText('Transcription')).toBeNull();
   expect(requests).not.toContain('/trpc/extraction.status');
-  select('u-102');
+  select(ids.owner);
   const weekOne = () => screen.findByRole('link', { name: /semaine 1/i });
   fireEvent.click(await weekOne());
   fireEvent.click(await screen.findByRole('button', { name: 'Lancer l’extraction' }));
@@ -79,13 +80,15 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
   await decision.findByText(/Rejeté/);
   expect(requests.filter((path) => path === '/trpc/extraction.request')).toHaveLength(1);
   expect(requests.filter((path) => path === '/trpc/extraction.retry')).toHaveLength(1);
-  select('u-101');
+  select(ids.recipient);
   fireEvent.click(await screen.findByRole('link', { name: 'Rechercher' }));
   fireEvent.change(screen.getByLabelText('Rechercher dans'), { target: { value: 'transcripts' } });
   await waitFor(() =>
-    expect(screen.getByLabelText('Réunion').querySelector('[value="m-006"]')).toBeTruthy(),
+    expect(
+      screen.getByLabelText('Réunion').querySelector('[value="' + ids.bilingual + '"]'),
+    ).toBeTruthy(),
   );
-  fireEvent.change(screen.getByLabelText('Réunion'), { target: { value: 'm-006' } });
+  fireEvent.change(screen.getByLabelText('Réunion'), { target: { value: ids.bilingual } });
   for (const word of ['the', 'nous']) {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: word } });
     await waitFor(
@@ -98,7 +101,7 @@ test('live viewer navigation, failure, explicit retry, reload and recipient isol
       { timeout: 4000 },
     );
   }
-  select('u-201');
+  select(ids.foreign);
   await waitFor(() => expect(screen.queryByRole('link', { name: /semaine 1/i })).toBeNull());
   expect(screen.queryByText(/Brouillon/)).toBeNull();
   expect(await screen.findByRole('link', { name: /comité de pilotage/i })).toBeTruthy();

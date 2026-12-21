@@ -53,7 +53,7 @@ function Directory() {
               >
                 {users.data?.map((user) => (
                   <option key={user.id} value={user.id}>
-                    {user.name} · {user.id}
+                    {user.name}
                   </option>
                 ))}
               </select>

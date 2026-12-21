@@ -1,3 +1,4 @@
+import { fixtureIds } from './fixture-ids.js';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -53,6 +54,7 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   page,
   context,
 }) => {
+  const uuid = fixtureIds(compose, 'seedext');
   const choose = async (tab: Page, id: string) => {
     await tab.getByLabel('Demo user').selectOption(id);
     await expect(tab.getByLabel('Demo user')).toHaveValue(id);
@@ -62,8 +64,9 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   const action = (tab: Page) =>
     tab.locator('[data-slot=card]').filter({ has: button(tab, 'Mark complete') });
   await page.goto(base);
-  await choose(page, 'u-102');
+  await choose(page, uuid('u-102'));
   await openWeek(page);
+  await expect(page).toHaveURL(base + '/reunions/' + uuid('m-001'));
   await button(page, 'Start extraction').click();
   await expect(page.getByText('Extraction complete', { exact: true })).toBeVisible({
     timeout: 45000,
@@ -74,7 +77,7 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
 
   const other = await context.newPage();
   await other.goto(base);
-  await choose(other, 'u-103');
+  await choose(other, uuid('u-103'));
   await openWeek(other);
   await expect(button(other, 'Share')).toHaveCount(0);
   await action(other).getByRole('button', { name: 'Edit' }).click();
@@ -86,7 +89,7 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await button(page, 'Save changes').click();
   await expect(page.getByRole('alert')).toBeVisible();
   await title.fill('Confirm the agenda');
-  await page.getByRole('combobox', { name: 'Assignee', exact: true }).selectOption('u-102');
+  await page.getByRole('combobox', { name: 'Assignee', exact: true }).selectOption(uuid('u-102'));
   await button(page, 'Save changes').click();
   await expect(page.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
 
@@ -104,14 +107,14 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await page.getByRole('link', { name: 'My actions' }).click();
   await page.getByRole('link', { name: /Confirm the agenda/ }).click();
   await button(page, 'Share').click();
-  await page.getByLabel('Choose a colleague').selectOption('u-106');
+  await page.getByLabel('Choose a colleague').selectOption(uuid('u-106'));
   await button(page, 'Grant access').click();
   await expect(button(page, 'Revoke access')).toHaveCount(2);
   await button(page, 'Activity').click();
   await expect(page.getByText('Access granted', { exact: true })).toBeVisible();
   await expect(page.getByText('Item approved', { exact: true })).toBeVisible();
 
-  await choose(page, 'u-106');
+  await choose(page, uuid('u-106'));
   await openWeek(page);
   await expect(page.getByRole('heading', { name: 'Confirm the agenda' })).toBeVisible();
   await expect(page.locator('[data-slot=card]')).toHaveCount(1);
@@ -120,7 +123,7 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   for (const label of ['Activity', 'Share', 'Edit', 'Source evidence', 'Start extraction'])
     await expect(button(page, label)).toHaveCount(0);
   await page.getByRole('link', { name: 'Search' }).click();
-  await page.getByRole('combobox', { name: 'Meeting', exact: true }).selectOption('m-001');
+  await page.getByRole('combobox', { name: 'Meeting', exact: true }).selectOption(uuid('m-001'));
   await page.getByRole('combobox', { name: 'Action status', exact: true }).selectOption('DONE');
   await page.getByRole('searchbox').fill('agenda');
   await expect(page.locator('mark').first()).toHaveText('agenda');
@@ -128,27 +131,28 @@ test('owner correction, conflict, approval, restricted sharing and revocation', 
   await page.getByRole('combobox', { name: 'Search in', exact: true }).selectOption('transcripts');
   await page.getByRole('searchbox').fill('le');
   await expect(page.getByText('No matches')).toBeVisible();
-  await choose(page, 'u-102');
+  await choose(page, uuid('u-102'));
   await openWeek(page);
   await button(page, 'Share').click();
   await page
-    .getByText('Antoine Perrin', { exact: true })
+    .locator('span')
+    .filter({ hasText: /^Antoine Perrin$/ })
     .locator('..')
     .getByRole('button', { name: 'Revoke access' })
     .click();
   await expect(button(page, 'Revoke access')).toHaveCount(1);
-  await choose(page, 'u-106');
+  await choose(page, uuid('u-106'));
   await page.getByRole('link', { name: 'Search' }).click();
   await page.getByRole('searchbox').fill('agenda');
   await expect(page.getByText('No matches')).toBeVisible();
-  await page.goto(base + '/reunions/m-001');
+  await page.goto(base + '/reunions/' + uuid('m-001'));
   await expect(page.getByText('Meeting unavailable')).toBeVisible();
-  await choose(page, 'u-103');
-  await page.goto(base + '/reunions/m-010');
+  await choose(page, uuid('u-103'));
+  await page.goto(base + '/reunions/' + uuid('m-010'));
   await expect(page.getByText('Meeting unavailable')).toBeVisible();
   const denied = await page.request.get(base + '/trpc/meetings.get', {
-    params: { input: JSON.stringify({ meetingId: 'm-010' }) },
-    headers: { 'x-demo-user-id': 'u-103' },
+    params: { input: JSON.stringify({ meetingId: uuid('m-010') }) },
+    headers: { 'x-demo-user-id': uuid('u-103') },
   });
   expect(denied.status()).toBe(404);
 });

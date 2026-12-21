@@ -5,7 +5,7 @@ import { publishedItem, reviewItem } from './items.js';
 export const demoUser = z.strictObject({ id: demoUserId, name: z.string() });
 export const colleague = demoUser.extend({ participant: z.boolean() });
 export const viewerSchema = demoUser.extend({
-  organizationId: z.string(),
+  organizationId: z.uuidv4(),
   role: z.enum(['ADMIN', 'MEMBER']),
 });
 export type Viewer = z.infer<typeof viewerSchema>;

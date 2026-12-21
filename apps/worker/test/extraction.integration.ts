@@ -1,3 +1,4 @@
+import { fixtureIds } from '../../../tests/fixture-ids.js';
 import { Metrics } from '@seedext/observability';
 import { collectJobs } from '../src/operations.js';
 import assert from 'node:assert/strict';
@@ -36,11 +37,12 @@ test(
     const { db, base, compose, cli, url } = await testStack(t, 'messaging');
     cli('migrate');
     cli('import');
+    const uuid = fixtureIds(compose);
     const request = http(base);
-    const meeting = { meetingId: 'm-001' };
-    const owner = 'u-102',
-      participant = 'u-103',
-      recipient = 'u-101';
+    const meeting = { meetingId: uuid('m-001') };
+    const owner = uuid('u-102'),
+      participant = uuid('u-103'),
+      recipient = uuid('u-101');
     const status = async () =>
       runStatus.parse(await http(base)('extraction.status', participant, meeting));
     const detail = async () =>
@@ -91,7 +93,7 @@ test(
             { ...meeting, organizationId: 'forged' },
             'BAD_REQUEST',
           );
-          await request('extraction.request', recipient, { meetingId: 'm-005' }, 'NOT_FOUND');
+          await request('extraction.request', recipient, { meetingId: uuid('m-005') }, 'NOT_FOUND');
           await db.$executeRaw`ALTER TABLE "OutboxMessage" ADD CONSTRAINT reject_insert CHECK (false)`;
           try {
             await request('extraction.request', participant, meeting, 'INTERNAL_SERVER_ERROR');
@@ -144,8 +146,8 @@ test(
           await request('extraction.retry', owner, retry, 'CONFLICT');
           for (const [user, error] of [
             [recipient, 'FORBIDDEN'],
-            ['u-201', 'NOT_FOUND'],
-            ['u-105', 'NOT_FOUND'],
+            [uuid('u-201'), 'NOT_FOUND'],
+            [uuid('u-105'), 'NOT_FOUND'],
           ] as const) {
             await request('extraction.request', user, meeting, error);
             await request('extraction.status', user, { ...meeting, runId: first.runId }, error);
@@ -154,7 +156,7 @@ test(
           await request(
             'extraction.status',
             owner,
-            { meetingId: 'm-002', runId: first.runId },
+            { meetingId: uuid('m-002'), runId: first.runId },
             'NOT_FOUND',
           );
         },
@@ -299,8 +301,8 @@ test(
       await t.test(
         'a completion audit failure rolls back drafts, evidence and revisions',
         async () => {
-          const key = { meetingId: 'm-002' };
-          await db.$executeRaw`ALTER TABLE "AuditEvent" ADD CONSTRAINT reject_completion CHECK ("meetingId" <> 'm-002' OR "eventType" <> 'EXTRACTION_COMPLETED')`;
+          const key = { meetingId: uuid('m-002') };
+          await db.$executeRaw`ALTER TABLE "AuditEvent" ADD CONSTRAINT reject_completion CHECK ("eventType" <> 'EXTRACTION_COMPLETED') NOT VALID`;
           try {
             const run = runStatus.parse(await request('extraction.request', owner, key));
             assert.equal(await send(), true);
@@ -330,7 +332,7 @@ test(
       await t.test(
         'terminal failure is visible and only an explicit retry can advance generation',
         async () => {
-          const other = { meetingId: 'm-003' };
+          const other = { meetingId: uuid('m-003') };
           const failed = runStatus.parse(await request('extraction.request', owner, other));
           assert.equal(await send(), true);
           const firstWorkflow = client.workflow.getHandle(initiationId(failed));
@@ -378,7 +380,7 @@ test(
             config.TEMPORAL_TASK_QUEUE,
           );
           await consume(broker, db, invalid, (e) => failRun(db, e, 'START_FAILED'));
-          const key = { meetingId: 'm-004' };
+          const key = { meetingId: uuid('m-004') };
           const pending = runStatus.parse(await request('extraction.request', owner, key));
           const dead = async () => (await broker.channel.checkQueue(broker.dead)).messageCount;
           const before = await dead();
@@ -408,7 +410,7 @@ test(
       await t.test(
         'a real Temporal retry reuses six validated chunks after a middle failure on m-004',
         async () => {
-          const key = { meetingId: 'm-004' };
+          const key = { meetingId: uuid('m-004') };
           const failed = runStatus.parse(await request('extraction.status', owner, key));
           const retry = runStatus.parse(
             await request('extraction.retry', owner, {
@@ -450,8 +452,8 @@ test(
         'truncation never becomes a cache hit and exhausted budgets stop automatic and explicit retries',
         async () => {
           truncate = true;
-          const key = { meetingId: 'm-006' };
-          const pending = runStatus.parse(await request('extraction.request', 'u-101', key));
+          const key = { meetingId: uuid('m-006') };
+          const pending = runStatus.parse(await request('extraction.request', uuid('u-101'), key));
           const runId = pending.runId;
           await db.extractionRun.update({
             where: { id: runId },
@@ -461,13 +463,14 @@ test(
           assert.equal(await send(), true);
           await until(
             async () =>
-              runStatus.parse(await request('extraction.status', 'u-101', key)).state === 'FAILED',
+              runStatus.parse(await request('extraction.status', uuid('u-101'), key)).state ===
+              'FAILED',
           );
           await assert.rejects(
             client.workflow.getHandle(initiationId(pending)).result(),
             WorkflowFailedError,
           );
-          const failed = runStatus.parse(await request('extraction.status', 'u-101', key));
+          const failed = runStatus.parse(await request('extraction.status', uuid('u-101'), key));
           assert.equal(failed.errorCode, 'BUDGET_EXHAUSTED');
           const metrics = new Metrics();
           await collectJobs(db, metrics);
@@ -479,7 +482,7 @@ test(
           assert.equal(await db.meetingItem.count({ where: { runId } }), 0);
           await request(
             'extraction.retry',
-            'u-101',
+            uuid('u-101'),
             { ...key, runId, generation: pending.generation },
             'CONFLICT',
           );
@@ -563,12 +566,13 @@ test(
       );
       stop = await launch('success', { ...adapter, escalation });
       await t.test('a provider worker cannot transmit a pending simulation', async () => {
-        const key = { meetingId: 'm-005' };
-        await request('extraction.request', 'u-105', key);
+        const key = { meetingId: uuid('m-005') };
+        await request('extraction.request', uuid('u-105'), key);
         assert.equal(await send(), true);
         await until(
           async () =>
-            runStatus.parse(await request('extraction.status', 'u-105', key)).state === 'FAILED',
+            runStatus.parse(await request('extraction.status', uuid('u-105'), key)).state ===
+            'FAILED',
         );
         assert.equal(attempts, 0);
       });
@@ -585,13 +589,14 @@ test(
           );
           try {
             const api = http(await server.listen({ host: '127.0.0.1', port: 0 }));
-            const key = { meetingId: 'm-006' };
-            const pending = runStatus.parse(await api('extraction.request', 'u-101', key));
+            const key = { meetingId: uuid('m-006') };
+            const pending = runStatus.parse(await api('extraction.request', uuid('u-101'), key));
             assert.equal(pending.state, 'PENDING');
             assert.equal(await send(), true);
             await until(
               async () =>
-                runStatus.parse(await api('extraction.status', 'u-101', key)).state === 'COMPLETED',
+                runStatus.parse(await api('extraction.status', uuid('u-101'), key)).state ===
+                'COMPLETED',
             );
             const run = await db.extractionRun.findUniqueOrThrow({
               where: { id: pending.runId },
@@ -610,7 +615,7 @@ test(
             });
             assert.equal(run.chunks.length, 1);
             assert.equal(run.chunks[0]?.model, model);
-            const view = privateMeeting.parse(await api('meetings.get', 'u-101', key));
+            const view = privateMeeting.parse(await api('meetings.get', uuid('u-101'), key));
             assert.equal(view.results.length, 1);
             assert.partialDeepStrictEqual(view.results[0], {
               title: 'Synthetic decision',
@@ -621,19 +626,23 @@ test(
             await sub.test(
               'billing rejection stops after one call, manual recovery still retries transient throttling',
               async () => {
-                const scope = { meetingId: 'm-008' };
+                const scope = { meetingId: uuid('m-008') };
                 const before = attempts;
                 rejection = 'credit_balance_exhausted';
-                const first = runStatus.parse(await api('extraction.request', 'u-210', scope));
+                const first = runStatus.parse(
+                  await api('extraction.request', uuid('u-210'), scope),
+                );
                 assert.equal(await send(), true);
                 await until(
                   async () =>
-                    runStatus.parse(await api('extraction.status', 'u-210', scope)).state ===
+                    runStatus.parse(await api('extraction.status', uuid('u-210'), scope)).state ===
                     'FAILED',
                 );
                 const workflow = client.workflow.getHandle(initiationId(first));
                 await assert.rejects(workflow.result(), WorkflowFailedError);
-                const failed = runStatus.parse(await api('extraction.status', 'u-210', scope));
+                const failed = runStatus.parse(
+                  await api('extraction.status', uuid('u-210'), scope),
+                );
                 assert.equal(failed.errorCode, 'PROVIDER_QUOTA_EXHAUSTED');
                 assert.equal(attempts, before + 1);
                 assert.equal(reviews, 0);
@@ -658,7 +667,7 @@ test(
                 assert.equal(cause?.nonRetryable, true);
                 rejection = 'rate_limit_exceeded';
                 const next = runStatus.parse(
-                  await api('extraction.retry', 'u-210', {
+                  await api('extraction.retry', uuid('u-210'), {
                     ...scope,
                     runId: first.runId,
                     generation: 1,
@@ -669,7 +678,7 @@ test(
                 assert.equal(await send(), true);
                 await until(
                   async () =>
-                    runStatus.parse(await api('extraction.status', 'u-210', scope)).state ===
+                    runStatus.parse(await api('extraction.status', uuid('u-210'), scope)).state ===
                     'COMPLETED',
                 );
                 assert.equal(attempts, before + 3);
@@ -680,12 +689,12 @@ test(
               'Temporal routes one conflicting group through scoped FTS and the second model',
               async () => {
                 conflict = true;
-                const scope = { meetingId: 'm-005' };
-                const job = runStatus.parse(await api('extraction.request', 'u-105', scope));
+                const scope = { meetingId: uuid('m-005') };
+                const job = runStatus.parse(await api('extraction.request', uuid('u-105'), scope));
                 assert.equal(await send(), true);
                 await until(
                   async () =>
-                    runStatus.parse(await api('extraction.status', 'u-105', scope)).state ===
+                    runStatus.parse(await api('extraction.status', uuid('u-105'), scope)).state ===
                     'COMPLETED',
                 );
                 const saved = await db.extractionRun.findUniqueOrThrow({
@@ -698,7 +707,9 @@ test(
                   unsettled: 0,
                 });
                 assert.equal(reviews, 1);
-                const detail = privateMeeting.parse(await api('meetings.get', 'u-105', scope));
+                const detail = privateMeeting.parse(
+                  await api('meetings.get', uuid('u-105'), scope),
+                );
                 assert.equal(detail.results.length, 1);
                 assert.partialDeepStrictEqual(detail.results[0], {
                   title: selected.title,

@@ -1,3 +1,4 @@
+import { fixtureIds } from '../../../tests/fixture-ids.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -8,9 +9,10 @@ import { BudgetExhausted, byteEstimate } from '../src/extraction/core.js';
 import { simulator } from '../src/extraction/simulator.js';
 
 test('durable chunk validation and concurrent run accounting in PostgreSQL', async (t) => {
-  const { db, cli } = await testStack(t);
+  const { compose, db, cli } = await testStack(t);
   cli('migrate');
   cli('import');
+  const uuid = fixtureIds(compose);
   async function create(id: string, limits: Partial<ExtractionBudget> = {}) {
     const meeting = await db.meeting.findUniqueOrThrow({ where: { id } });
     const runId = randomUUID();
@@ -48,7 +50,7 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
   await t.test(
     'reject stale fingerprints and invalid cached evidence, retain only the matching artifacts',
     async () => {
-      const run = await create('m-001', { maxInputTokensPerCall: 850 });
+      const run = await create(uuid('m-001'), { maxInputTokensPerCall: 850 });
       await assert.rejects(
         run.execute(async (input) => {
           if (input.index === 3) throw new Error('interrupted');
@@ -86,7 +88,7 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
     },
   );
   await t.test('invalid outputs are charged but never persisted as artifacts', async () => {
-    const run = await create('m-002');
+    const run = await create(uuid('m-002'));
     for (const output of [{}, { actions: [], decisions: [{ title: 'missing', sources: [99] }] }]) {
       await assert.rejects(
         run.execute(async () => ({
@@ -113,9 +115,9 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
     'account for ambiguous failures and stop at cumulative input, output or retry limits',
     async () => {
       for (const [id, limits] of [
-        ['m-003', { maxTotalInputTokens: 4000 }],
-        ['m-005', { maxTotalOutputTokens: 1500 }],
-        ['m-006', { maxRetries: 0 }],
+        [uuid('m-003'), { maxTotalInputTokens: 4000 }],
+        [uuid('m-005'), { maxTotalOutputTokens: 1500 }],
+        [uuid('m-006'), { maxRetries: 0 }],
       ] as const) {
         const run = await create(id, limits);
         let calls = 0;
@@ -137,7 +139,10 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
   await t.test(
     'settles reported usage without double-counting cached input and bounds the next call',
     async () => {
-      const run = await create('m-009', { maxInputTokensPerCall: 850, maxTotalOutputTokens: 1050 });
+      const run = await create(uuid('m-009'), {
+        maxInputTokensPerCall: 850,
+        maxTotalOutputTokens: 1050,
+      });
       let calls = 0;
       await assert.rejects(
         run.execute(async (input) => {
@@ -167,7 +172,7 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
     },
   );
   await t.test('a response at its output cap is incomplete and does not publish', async () => {
-    const run = await create('m-007');
+    const run = await create(uuid('m-007'));
     await assert.rejects(
       run.execute(async () => ({
         output: { actions: [], decisions: [] },
@@ -183,7 +188,7 @@ test('durable chunk validation and concurrent run accounting in PostgreSQL', asy
   await t.test(
     'concurrent attempts cannot spend the same reservation or hold locks across calls',
     async () => {
-      const run = await create('m-008', { maxLlmCalls: 1 });
+      const run = await create(uuid('m-008'), { maxLlmCalls: 1 });
       let calls = 0;
       const extract: MeetingExtractor['extract'] = async (input) => {
         calls++;

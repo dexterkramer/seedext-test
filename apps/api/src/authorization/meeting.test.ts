@@ -12,15 +12,22 @@ import {
 import type { AppRouter } from '../router.js';
 import { meetingAbility, meetingWhere } from './meeting.js';
 
-const viewer: Viewer = { id: 'u-101', name: 'test', role: 'ADMIN', organizationId: 'org-a' };
+const viewer: Viewer = {
+  id: '00000000-0000-4000-8000-000000000101',
+  name: 'test',
+  role: 'ADMIN',
+  organizationId: 'org-a',
+};
 const org = { organizationId: viewer.organizationId };
 const participant = { ...org, userId: viewer.id };
 const grant = { ...org, recipientId: viewer.id };
 const meeting = {
   ...org,
-  id: 'm-001',
+  externalId: 'm-001',
+  sourceSystem: 'seedext',
+  id: '00000000-0000-4000-8000-000000000001',
   title: 'test',
-  ownerId: 'u-102',
+  ownerId: '00000000-0000-4000-8000-000000000102',
   startedAt: new Date(),
   durationMinutes: 1,
   language: 'fr',
@@ -52,9 +59,9 @@ test.each([
 });
 
 test('repository adds independent scope to the CASL query', () => {
-  expect(meetingWhere(viewer, 'read', 'm-010')).toMatchObject({
+  expect(meetingWhere(viewer, 'read', '00000000-0000-4000-8000-000000000010')).toMatchObject({
     organizationId: 'org-a',
-    id: 'm-010',
+    id: '00000000-0000-4000-8000-000000000010',
     AND: [expect.any(Object)],
   });
 });
@@ -66,7 +73,7 @@ test('request and response contracts stay aligned with the router', () => {
   expectTypeOf<Outputs['get']>().toEqualTypeOf<z.output<typeof meetingDetail>>();
   expectTypeOf<Outputs['transcript']>().toEqualTypeOf<z.output<typeof transcriptSchema>>();
   const valid = {
-    id: 'm-001',
+    id: '00000000-0000-4000-8000-000000000001',
     title: 'test',
     startedAt: '2026-01-01T00:00:00Z',
     access: 'shared',
@@ -74,5 +81,8 @@ test('request and response contracts stay aligned with the router', () => {
   };
   expect(sharedMeeting.safeParse(valid).success).toBe(true);
   expect(sharedMeeting.safeParse({ ...valid, transcript: 'private' }).success).toBe(false);
-  expect(meetingInput.safeParse({ meetingId: 'm-001', role: 'ADMIN' }).success).toBe(false);
+  expect(
+    meetingInput.safeParse({ meetingId: '00000000-0000-4000-8000-000000000001', role: 'ADMIN' })
+      .success,
+  ).toBe(false);
 });
