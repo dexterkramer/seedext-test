@@ -1,18 +1,22 @@
 # Seedext
 
-Review actions and decisions in French or English, check their evidence and share approved results with colleagues. Start with the credential-free simulator or follow the [OpenAI instructions for Windows and macOS](#optional-openai-extraction).
+> **Quick start — No API key required**
+>
+> With Docker and Compose v2 or newer, run this command from the repository root.
+>
+> ```sh
+> docker compose up --build
+> ```
+>
+> Once the web service is healthy, open [the workspace](http://127.0.0.1:5173).
+>
+> The default deterministic simulator lets you extract, review, correct and share results without external credentials or paid services. To use a real model, follow the [optional OpenAI instructions for Windows and macOS](#optional-openai-extraction).
 
 [Five-minute guide](#five-minute-reviewer-guide) · [Simulator baseline](#simulator-baseline) · [Architecture diagram](#how-extraction-works) · [Checks](#run-the-checks)
 
 ## Start the local demo
 
-With Docker and Compose v2 or newer, run from the repository root.
-
-```sh
-docker compose up --build
-```
-
-Open [the workspace](http://127.0.0.1:5173) once the web service is healthy. Use `SEED_EXT_WEB_PORT` to change the host port. No host Node.js install is required for the demo.
+Use `SEED_EXT_WEB_PORT` to change the host port. No host Node.js install is required for the demo.
 
 Compose starts PostgreSQL, RabbitMQ and Temporal on its internal network. A one-shot init container deploys checked-in migrations and imports the read-only fixtures before the API starts on localhost (port 3000, configurable with `SEED_EXT_API_PORT`). No environment file or paid credentials are needed. The fixed service credentials are for this local synthetic demo only.
 
