@@ -1,5 +1,8 @@
+import { operationsAddress } from '@seedext/config';
+import { workerOperations } from './operations.js';
+import type { Broker } from './messaging/broker.js';
 import { applicationName } from '@seedext/contracts';
-import { createLogger } from '@seedext/observability';
+import { createLogger, Metrics } from '@seedext/observability';
 import { workerConfig } from './config.js';
 import { database } from '@seedext/db';
 import { openBroker, publish } from './messaging/broker.js';
@@ -13,6 +16,8 @@ async function main() {
     service: applicationName.enum.worker,
     mode: config.EXTRACTOR_MODE,
   });
+  const metrics = new Metrics();
+  let active: Broker | undefined;
   const db = database(config.DATABASE_URL);
   const check = process.argv.includes('--check');
   const stop = new AbortController();
@@ -26,8 +31,11 @@ async function main() {
           await db.outboxMessage.findFirst({ select: { id: true } });
           if (start) {
             const { failRun } = await import('./extraction/activities.js');
-            await consume(broker, db, start, (event) => failRun(db, event, 'START_FAILED'));
+            await consume(broker, db, start, (event) =>
+              failRun(db, event, 'START_FAILED', metrics),
+            );
           }
+          active = broker;
           logger.info({ event: 'worker.ready' });
           if (check) return;
           while (!stop.signal.aborted && !broker.closed.aborted) {
@@ -35,6 +43,7 @@ async function main() {
             if (!sent) await delay(1000);
           }
         } finally {
+          active = undefined;
           await broker.close();
         }
       } catch {
@@ -72,11 +81,23 @@ async function main() {
         db,
         config.EXTRACTOR_MODE === 'simulated' ? config.SIMULATOR_MODE : 'success',
         extractor ? { ...extractor, escalation } : undefined,
+        { metrics, logger },
       ),
     );
     const start = workflowStarter(
       new Client({ connection, namespace: config.TEMPORAL_NAMESPACE }),
       config.TEMPORAL_TASK_QUEUE,
+    );
+    const ops = workerOperations(
+      metrics,
+      db,
+      () => active,
+      async () => {
+        if (worker.getState() !== 'RUNNING' || stop.signal.aborted) throw new Error('Not running');
+        return connection.withDeadline(Date.now() + 2200, () =>
+          connection.workflowService.describeNamespace({ namespace: config.TEMPORAL_NAMESPACE }),
+        );
+      },
     );
     const running = worker.run().finally(() => stop.abort());
     const shutdown = () => {
@@ -85,10 +106,40 @@ async function main() {
     stop.signal.addEventListener('abort', shutdown, { once: true });
     if (stop.signal.aborted) shutdown();
     try {
-      await Promise.all([running, dispatch(start)]);
+      await ops.listen(operationsAddress(process.env, 'worker'));
+      await Promise.all([
+        running,
+        dispatch(async (workflowId, event, signal) => {
+          const started = performance.now();
+          let outcome = 'failed';
+          try {
+            await start(workflowId, event, signal);
+            outcome = 'accepted';
+          } finally {
+            const durationMs = performance.now() - started;
+            metrics.duration.observe(
+              { layer: 'worker', operation: 'initiate', outcome },
+              durationMs / 1000,
+            );
+            logger.info({
+              event: 'workflow.start',
+              workflowId,
+              runId: event.runId,
+              correlationId: event.correlationId,
+              outcome,
+              durationMs,
+            });
+          }
+        }),
+      ]);
     } finally {
       stop.abort();
+      await ops.close();
+      await running.catch(() => {
+        process.exitCode = 1;
+      });
       await connection.close();
+      logger.info({ event: 'worker.stopped' });
     }
   } finally {
     await db.$disconnect();

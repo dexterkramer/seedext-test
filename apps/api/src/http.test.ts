@@ -18,6 +18,16 @@ test('redacts private fields including nested HTTP headers', () => {
     config: { key: 'canary' },
     err: new Error('canary'),
     prompt: 'canary',
+    secrets: {
+      providerError: 'canary',
+      input: 'canary',
+      messages: ['canary'],
+      rawOutput: 'canary',
+      credentials: 'canary',
+    },
+    LLM_API_KEY: 'canary',
+    DATABASE_URL: 'canary',
+    RABBITMQ_URL: 'canary',
   });
   expect(JSON.parse(output).event).toBe('safe');
   expect(output).not.toContain('canary');

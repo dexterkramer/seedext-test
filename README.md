@@ -132,6 +132,31 @@ Run `pnpm test:e2e` for one Playwright journey on a fresh Compose project with t
 
 For focused checks, run `pnpm test:auth` for policy and contract tests or `pnpm test:api` for the HTTP authorization suite against PostgreSQL. `pnpm test:web` runs the live React test included in `pnpm test:integration`. It uses jsdom and real HTTP, PostgreSQL, RabbitMQ, Temporal and a simulator worker in an isolated test stack. Component tests in `pnpm verify` cover delayed responses during viewer changes, empty lists and offline recovery.
 
+## Inspect health and extraction
+
+The API and worker have separate operations listeners on container loopback ports 9101 and 9102 respectively. Neither port is published. For host development, keep `OPS_HOST` on loopback and use `OPS_PORT` to override a port. Use `/health/live` for liveness and `/health/ready` for readiness. Readiness returns 503 on dependency failure. The API needs PostgreSQL. The worker also checks its RabbitMQ consumer and Temporal namespace.
+
+```sh
+docker compose exec worker node -e "fetch('http://127.0.0.1:9102/metrics').then(r=>r.text()).then(console.log)"
+docker compose logs api worker
+```
+
+For a newly queued extraction, match the API log's `reqId` to the worker's `correlationId` on `workflow.start`. Follow its `workflowId` through Activity attempts. A repeated request can return an existing run. Use `runId` to find the original request in that case.
+
+To collect metrics locally, start the optional profile. Stop it with the matching second command when finished.
+
+```sh
+docker compose -f compose.yaml -f compose.observability.yaml --profile observability up --build -d
+docker compose -f compose.yaml -f compose.observability.yaml --profile observability down
+```
+
+Only the overlay opens the operations listeners to the Compose network. Prometheus scrapes every 10 seconds. [Grafana](http://127.0.0.1:3300) has an anonymous viewer and a provisioned Seedext data source. Keep it local on a trusted machine. Override its loopback port with `SEED_EXT_GRAFANA_PORT`. No custom dashboards are installed. Try the [target check](http://127.0.0.1:3300/api/datasources/proxy/uid/seedext/api/v1/query?query=up) or replace `up` with `seedext_dependency_up` to distinguish a failed scrape from a dependency outage.
+
+- `seedext_extraction{measure="outbox_pending"}` shows queued publications. Job and token gauges reflect the database at the last successful check. Check dependency health before using them and avoid summing identical snapshots across workers.
+- `seedext_operation_seconds` tracks HTTP, procedure, workflow and extraction timings. Histograms, `seedext_access_denials_total` and `seedext_activity_retries_total` reset on process restart.
+
+Run `pnpm test:operations` to verify monitoring, outages, recovery, rate limits and shutdown on an isolated Docker project.
+
 ## Verify messaging
 
 Run `docker compose exec worker node apps/worker/dist/index.js --check` to check the outbox table, broker topology and Temporal namespace. The API only needs PostgreSQL. Run `pnpm test:messaging` for the isolated messaging and worker readiness tests included in `pnpm test:integration`.
@@ -166,7 +191,7 @@ Try these public diagnostics in a browser.
 - [Readiness](http://127.0.0.1:3000/health/ready) checks the organization table through Prisma and returns 503 when unavailable.
 - [tRPC ping](http://127.0.0.1:3000/trpc/ping?input=%7B%22message%22%3A%22ping%22%7D) returns `pong` and the server-generated `x-request-id`.
 
-The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to the API service in Compose and to `http://127.0.0.1:3000` in host development.
+The API limits registered routes to 120 requests per IP per minute by default. Each viewer also gets 60 searches and 12 extraction starts or retries per minute. Limits are held in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to the API service in Compose and to `http://127.0.0.1:3000` in host development.
 
 ### Optional OpenAI adapter
 

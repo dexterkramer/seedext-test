@@ -1,3 +1,5 @@
+import type { Metrics } from '@seedext/observability';
+import type { FastifyBaseLogger } from 'fastify';
 import { SearchService } from '@seedext/db';
 import { itemSearch, itemPage, transcriptSearch, transcriptPage } from '@seedext/contracts';
 import { initTRPC, TRPCError } from '@trpc/server';
@@ -35,6 +37,9 @@ import { z } from 'zod';
 const t = initTRPC
   .context<{
     requestId: string;
+    metrics: Metrics;
+    log: FastifyBaseLogger;
+    allow: (operation: 'extraction' | 'search', userId: string) => Promise<boolean>;
     mode: 'simulated' | 'llm';
     db: Database;
     resolveViewer: () => Promise<Viewer | null>;
@@ -53,10 +58,35 @@ const t = initTRPC
       };
     },
   });
-const protectedProcedure = t.procedure.use(async ({ ctx, next }) => {
+// tRPC supplies a matched procedure name, never a raw URL or input.
+const measured = t.procedure.use(async ({ ctx, path, next }) => {
+  const start = performance.now();
+  const result = await next();
+  const outcome = result.ok ? 'ok' : result.error.code;
+  if (result.ok && (path === 'extraction.request' || path === 'extraction.retry')) {
+    const { runId, generation } = runStatus.parse(result.data);
+    ctx.log.info({ event: 'extraction.request', runId, generation });
+  }
+  ctx.metrics.duration.observe(
+    { layer: 'trpc', operation: path, outcome },
+    (performance.now() - start) / 1000,
+  );
+  if (['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(outcome))
+    ctx.metrics.denials.inc({ outcome });
+  ctx.log.info({ event: 'trpc.response', operation: path, outcome });
+  return result;
+});
+const protectedProcedure = measured.use(async ({ ctx, next, path }) => {
   // Keep request context available for safe errors even if identity lookup fails.
   const viewer = await ctx.resolveViewer();
   if (!viewer) throw new TRPCError({ code: 'UNAUTHORIZED' });
+  const limited = path.startsWith('search.')
+    ? 'search'
+    : path === 'extraction.request' || path === 'extraction.retry'
+      ? 'extraction'
+      : null;
+  if (limited && !(await ctx.allow(limited, viewer.id)))
+    throw new TRPCError({ code: 'TOO_MANY_REQUESTS' });
   const result = await next({ ctx: { viewer } });
   if (!result.ok && result.error.cause instanceof DomainError) {
     throw new TRPCError({ code: result.error.cause.code });
@@ -88,13 +118,13 @@ export const router = t.router({
       .input(meetingInput)
       .output(runStatus)
       .mutation(({ ctx, input }) =>
-        requestExtraction(ctx.db, ctx.viewer, input.meetingId, undefined, ctx.mode),
+        requestExtraction(ctx.db, ctx.viewer, input.meetingId, undefined, ctx.mode, ctx.requestId),
       ),
     retry: protectedProcedure
       .input(retryInput)
       .output(runStatus)
       .mutation(({ ctx, input }) =>
-        requestExtraction(ctx.db, ctx.viewer, input.meetingId, input, ctx.mode),
+        requestExtraction(ctx.db, ctx.viewer, input.meetingId, input, ctx.mode, ctx.requestId),
       ),
     status: protectedProcedure
       .input(statusInput)
@@ -126,7 +156,7 @@ export const router = t.router({
     revoke: shareMutation('revoke'),
   }),
   demo: t.router({
-    listUsers: t.procedure
+    listUsers: measured
       .input(z.void())
       .output(demoUser.array())
       .query(({ ctx }) => listDemoUsers(ctx.db)),
@@ -167,7 +197,7 @@ export const router = t.router({
         return result;
       }),
   }),
-  ping: t.procedure
+  ping: measured
     .input(z.strictObject({ message: z.literal('ping') }))
     .query(({ ctx }) => ({ message: 'pong', requestId: ctx.requestId })),
 });

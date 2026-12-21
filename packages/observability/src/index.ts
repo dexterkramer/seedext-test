@@ -18,6 +18,16 @@ const sensitive = [
   'transcript',
   'prompt',
   'rawOutput',
+  'input',
+  'output',
+  'messages',
+  'query',
+  'text',
+  'stack',
+  'api_key',
+  'secret',
+  'credentials',
+  'providerError',
   'config',
   'err',
   'error',
@@ -32,3 +42,4 @@ export function createLogger(level: LevelWithSilent, stream?: DestinationStream)
     stream ?? process.stdout,
   );
 }
+export * from './operations.js';

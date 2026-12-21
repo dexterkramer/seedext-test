@@ -1,3 +1,5 @@
+import { Metrics } from '@seedext/observability';
+import { collectJobs } from '../src/operations.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -19,6 +21,7 @@ const conflict = (title = 'le') =>
 
 test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', async (t) => {
   const { db, cli } = await testStack(t);
+  const metrics = new Metrics();
   cli('migrate');
   cli('import');
   async function scenario(
@@ -72,7 +75,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       calls,
       scope,
       id,
-      run: () => processChunks(db, execution, model, AbortSignal.timeout(12000)),
+      run: () => processChunks(db, execution, model, AbortSignal.timeout(12000), metrics),
       read: () => db.extractionRun.findUniqueOrThrow({ where: { id }, include: { chunks: true } }),
     };
   }
@@ -229,6 +232,31 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       assert.partialDeepStrictEqual((await s.read()).usage, { retrievalCalls: 0, escalations: 0 });
       await assert.rejects(s.run());
       assert.equal(s.calls.length, 1);
+    },
+  );
+  await t.test(
+    'durable usage and stage metrics survive repeated scrapes without identifiers',
+    async () => {
+      await collectJobs(db, metrics);
+      const text = await metrics.registry.metrics();
+      await collectJobs(db, metrics);
+      assert.equal(await metrics.registry.metrics(), text);
+      for (const measure of [
+        'retrieval_calls',
+        'retrieved_tokens',
+        'schema_calls',
+        'conflict_calls',
+        'escalations',
+        'reported_input_tokens',
+        'reported_output_tokens',
+        'retries',
+        'chunk_cache_hits',
+      ]) {
+        assert.ok(new RegExp('measure="' + measure + '"} [1-9]').test(text), measure);
+      }
+      for (const stage of ['primary', 'schema', 'conflict', 'retrieve'])
+        assert.ok(text.includes('operation="' + stage + '"'), stage);
+      assert.ok(!/m-00|u-10|gpt-4|invented/.test(text));
     },
   );
 });

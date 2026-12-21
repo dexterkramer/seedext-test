@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -13,8 +15,8 @@ import { consume } from '../apps/worker/src/messaging/consume.js';
 import { dispatchNext } from '../apps/worker/src/messaging/dispatch.js';
 import { testStack } from './stack.js';
 
-async function eventually(condition: () => Promise<boolean>) {
-  const deadline = Date.now() + 15000;
+async function eventually(condition: () => Promise<boolean>, timeout = 15000) {
+  const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     if (await condition()) return;
     await delay(50);
@@ -325,8 +327,25 @@ test('PostgreSQL outbox to RabbitMQ and stub starter', async (t) => {
       // Observe the default exchange independently of the live consumer.
       const copy = await broker.channel.assertQueue('', { exclusive: true });
       await broker.channel.bindQueue(copy.queue, broker.exchange, eventType);
-      const child = spawn(process.execPath, worker, { env: env(), stdio: 'ignore' });
+      // Separate cold Temporal bundle startup from the publication deadline.
+      const probe = createServer().listen(0, '127.0.0.1');
+      await once(probe, 'listening');
+      const address = probe.address();
+      assert.ok(address && typeof address !== 'string');
+      probe.close();
+      await once(probe, 'close');
+      const child = spawn(process.execPath, worker, {
+        env: { ...env(), OPS_PORT: String(address.port) },
+        stdio: 'ignore',
+      });
       try {
+        await eventually(async () => {
+          assert.equal(child.exitCode, null, 'worker exited during startup');
+          const response = await fetch('http://127.0.0.1:' + address.port + '/health/ready', {
+            signal: AbortSignal.timeout(4000),
+          }).catch(() => undefined);
+          return response?.ok === true;
+        }, 45000);
         await eventually(
           async () => !!(await db.outboxMessage.findFirstOrThrow({ where: next })).publishedAt,
         );

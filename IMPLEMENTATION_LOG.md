@@ -511,3 +511,38 @@ access for drafts. Assignment alone confers no rights.
 - Hosted CI and optional live benchmarks were not run. No measured quality
   or cost gains. Different titles are not compared. Cold-start timing and
   the remaining M15–M16 gates are delivery risks. No scope changes.
+
+## M15 — 2026-12-21 — Gate passed, awaiting human acceptance
+
+- Linked server request IDs to the outbox, workflow and Activity logs.
+  Added private health and metrics listeners, process timings and retries,
+  dependency checks, queue depth and PostgreSQL job and usage snapshots.
+  Worker health now probes the running process. The optional Compose
+  overlay provisions Prometheus and local viewer-only Grafana. No tracing
+  or custom dashboards. Added per-process limits of 60 searches and 12
+  extraction starts or retries per viewer per minute.
+- Type checking caught my lost Fastify instance type and unchecked HTTP
+  responses. Used a server decorator and parsed run status. The focused
+  config, redaction and listener tests passed (4). Frozen install and
+  `pnpm data:inspect` passed. `pnpm verify` passed 100 Vitest tests, 4
+  fixture checks, 1 asset check, types, lint, formatting and 7 builds.
+- First `pnpm test:integration` run passed 81 of 83 Node checks. Dispatcher
+  publication timed out, also failing its parent and blocking the React
+  step. Cause unconfirmed. Added an isolated readiness probe for startup
+  (45 seconds) before the existing 15-second publication check.
+- Full rerun passed 83 Node checks and 1 French React test over HTTP,
+  PostgreSQL, RabbitMQ and Temporal with fake model HTTP responses.
+  Dispatcher case took 14.84 seconds. TypeScript, focused ESLint and
+  Prettier passed after the test change.
+- `pnpm test:operations` passed twice, including the final extended test
+  with both Prometheus targets reached through Grafana, private metrics,
+  log canaries, rate limits, job timings, retry, broker and Temporal outage
+  with durable enqueue and recovery, database outage and clean SIGTERM.
+- `pnpm test:e2e` passed 1 Chrome journey on a fresh default Compose
+  stack without monitoring. No final failures or skips. Gitleaks v8.24.3
+  found no leaks in the 18 existing commits.
+- Kept the agreed `prom-client` 15.1.3 despite its deprecation notice.
+  Consider the successor separately. Aggregate scrapes scan run history
+  and gauges can be stale during outages. Vite still warns on bundle size.
+  No live provider calls or hosted CI run. Cold Docker builds and time
+  remaining for M16 are delivery risks. No scope changes.

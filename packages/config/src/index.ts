@@ -39,3 +39,12 @@ export function readSecret(env: Env, name: string, enabled = true) {
     throw new Error('Cannot read ' + name + '_FILE');
   }
 }
+export function operationsAddress(env: Env, service: 'api' | 'worker') {
+  return parseConfig(
+    z.object({
+      host: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),
+      port: positiveInt(65535).default(service === 'api' ? 9101 : 9102),
+    }),
+    { host: env.OPS_HOST, port: env.OPS_PORT },
+  );
+}

@@ -1,3 +1,5 @@
+import { Metrics } from '@seedext/observability';
+import { collectJobs } from '../src/operations.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -467,6 +469,11 @@ test(
           );
           const failed = runStatus.parse(await request('extraction.status', 'u-101', key));
           assert.equal(failed.errorCode, 'BUDGET_EXHAUSTED');
+          const metrics = new Metrics();
+          await collectJobs(db, metrics);
+          const text = await metrics.registry.metrics();
+          assert.ok(text.includes('measure="budget_exhausted"} 1'));
+          assert.ok(text.includes('measure="cached_input_tokens"} 0'));
           assert.equal(calls.length - before, 1);
           assert.equal(await db.extractionChunk.count({ where: { runId } }), 0);
           assert.equal(await db.meetingItem.count({ where: { runId } }), 0);

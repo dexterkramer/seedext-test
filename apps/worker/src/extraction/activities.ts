@@ -1,3 +1,4 @@
+import type { Metrics, createLogger } from '@seedext/observability';
 import { Context, ApplicationFailure } from '@temporalio/activity';
 import {
   simulation,
@@ -36,12 +37,25 @@ function audit(tx: Prisma.TransactionClient, run: Run, eventType: string) {
   });
 }
 
-export function failRun(
+// Observe only transitions that committed, including across duplicate delivery.
+function observeJob(
+  metrics: Metrics | undefined,
+  run: { createdAt: Date; startedAt: Date | null; finishedAt: Date | null } | undefined,
+  outcome: string,
+) {
+  if (run?.finishedAt)
+    metrics?.duration.observe(
+      { layer: 'job', operation: 'extract', outcome },
+      Math.max(0, run.finishedAt.getTime() - (run.startedAt ?? run.createdAt).getTime()) / 1000,
+    );
+}
+export async function failRun(
   db: Database,
   execution: Execution,
   errorCode: 'EXTRACTION_FAILED' | 'START_FAILED' | 'BUDGET_EXHAUSTED',
+  metrics?: Metrics,
 ) {
-  return db.$transaction(async (tx) => {
+  const failed = await db.$transaction(async (tx) => {
     const [run] = await tx.extractionRun.updateManyAndReturn({
       where: {
         ...scope(execution),
@@ -50,24 +64,50 @@ export function failRun(
       data: { state: 'FAILED', finishedAt: new Date(), errorCode },
     });
     if (run) await audit(tx, run, 'EXTRACTION_FAILED');
+    return run;
   });
+  observeJob(metrics, failed, errorCode);
 }
 
 // Never serialize Prisma errors, transcript content or candidates into Temporal history.
-function activity(db: Database, operation: (execution: Execution) => Promise<void>) {
+type Telemetry = { metrics: Metrics; logger: ReturnType<typeof createLogger> };
+function activity(
+  db: Database,
+  telemetry: Telemetry | undefined,
+  operation: (execution: Execution) => Promise<void>,
+) {
   return async (execution: Execution) => {
     if (Context.current().info.workflowExecution?.workflowId !== initiationId(execution))
       throw ApplicationFailure.nonRetryable('INVALID_EXECUTION');
+    const { attempt, activityType } = Context.current().info;
+    const start = performance.now();
+    let outcome = 'ok';
+    if (attempt > 1) telemetry?.metrics.retries.inc({ operation: activityType });
     try {
       await operation(execution);
     } catch (error) {
+      outcome = error instanceof BudgetExhausted ? 'budget' : 'failed';
       if (error instanceof BudgetExhausted) {
-        await failRun(db, execution, 'BUDGET_EXHAUSTED').catch(() => {
+        await failRun(db, execution, 'BUDGET_EXHAUSTED', telemetry?.metrics).catch(() => {
           throw ApplicationFailure.retryable('FAILURE_WRITE_FAILED');
         });
         throw ApplicationFailure.nonRetryable('BUDGET_EXHAUSTED');
       }
       throw ApplicationFailure.retryable('EXTRACTION_ACTIVITY_FAILED');
+    } finally {
+      const durationMs = performance.now() - start;
+      telemetry?.metrics.duration.observe(
+        { layer: 'activity', operation: activityType, outcome },
+        durationMs / 1000,
+      );
+      telemetry?.logger.info({
+        event: 'activity.finished',
+        workflowId: initiationId(execution),
+        operation: activityType,
+        attempt,
+        outcome,
+        durationMs,
+      });
     }
   };
 }
@@ -76,10 +116,11 @@ export function extractionActivities(
   db: Database,
   mode: SimulatorMode,
   extractor: MeetingExtractor = simulator,
+  telemetry?: Telemetry,
 ) {
   const profile = extractor.provider ? openAIProfile : simulation;
   return {
-    prepareExtraction: activity(db, async (execution) => {
+    prepareExtraction: activity(db, telemetry, async (execution) => {
       await db.$transaction(async (tx) => {
         const [run] = await tx.extractionRun.updateManyAndReturn({
           where: { ...scope(execution), ...profile, state: 'PENDING' },
@@ -95,7 +136,7 @@ export function extractionActivities(
           throw new Error('Extractor mismatch');
       });
     }),
-    simulateExtraction: activity(db, async (execution) => {
+    simulateExtraction: activity(db, telemetry, async (execution) => {
       const context = Context.current();
       context.heartbeat();
       if (!extractor.provider) await context.sleep(1000);
@@ -122,9 +163,10 @@ export function extractionActivities(
           },
         },
         context.cancellationSignal,
+        telemetry?.metrics,
       );
     }),
-    consolidateResults: activity(db, async (execution) => {
+    consolidateResults: activity(db, telemetry, async (execution) => {
       const where = { ...scope(execution), ...profile, state: 'PROCESSING', progress: 60 } as const;
       const run = await db.extractionRun.findFirst({ where, select: { result: true } });
       if (!run) return;
@@ -133,8 +175,8 @@ export function extractionActivities(
         data: { result: consolidate(candidates.parse(run.result)), progress: 85 },
       });
     }),
-    finalizeExtraction: activity(db, async (execution) => {
-      await db.$transaction(async (tx) => {
+    finalizeExtraction: activity(db, telemetry, async (execution) => {
+      const completed = await db.$transaction(async (tx) => {
         // The conditional transition locks this generation. A rollback undoes every draft and audit write.
         const [run] = await tx.extractionRun.updateManyAndReturn({
           where: { ...scope(execution), ...profile, state: 'PROCESSING', progress: 85 },
@@ -191,8 +233,12 @@ export function extractionActivities(
           });
         }
         await audit(tx, run, 'EXTRACTION_COMPLETED');
+        return run;
       });
+      observeJob(telemetry?.metrics, completed, 'completed');
     }),
-    failExtraction: activity(db, (execution) => failRun(db, execution, 'EXTRACTION_FAILED')),
+    failExtraction: activity(db, telemetry, (execution) =>
+      failRun(db, execution, 'EXTRACTION_FAILED', telemetry?.metrics),
+    ),
   };
 }

@@ -1,3 +1,4 @@
+import type { Metrics } from '@seedext/observability';
 import { orchestrate } from './semantic.js';
 import { conflictContext } from './retrieval.js';
 import { z } from 'zod';
@@ -130,6 +131,7 @@ export async function processChunks(
   execution: Execution,
   extractor: MeetingExtractor,
   signal: AbortSignal,
+  metrics?: Metrics,
 ) {
   const { provider } = extractor;
   const profile = provider ? openAIProfile : simulation;
@@ -285,13 +287,21 @@ export async function processChunks(
     });
     if ('items' in ticket) return ticket.items!;
     const started = performance.now();
-    const response = await engine.extract({
-      input: chunk.input,
-      lines: chunk.lines,
-      index: chunk.index,
-      maxOutputTokens: budget.maxOutputTokensPerCall,
-      signal,
-    });
+    const response = await engine
+      .extract({
+        input: chunk.input,
+        lines: chunk.lines,
+        index: chunk.index,
+        maxOutputTokens: budget.maxOutputTokensPerCall,
+        signal,
+      })
+      .catch((error: unknown) => {
+        metrics?.duration.observe(
+          { layer: provider ? 'model' : 'simulator', operation: reason, outcome: 'unsettled' },
+          (performance.now() - started) / 1000,
+        );
+        throw error;
+      });
     signal.throwIfAborted();
     const actual = response.usage && reported.parse(response.usage);
     const input = actual?.inputTokens ?? chunk.inputTokens;
@@ -305,7 +315,7 @@ export async function processChunks(
     const complete =
       response.finish === 'stop' && !exceeded && output < budget.maxOutputTokensPerCall;
     const checked = complete ? validate(chunk, response.output) : null;
-    const metrics = {
+    const tokenUsage = {
       inputTokens: input,
       outputTokens: output,
       estimated: !actual,
@@ -320,12 +330,12 @@ export async function processChunks(
       }
       usage.inputTokens += input - chunk.inputTokens;
       usage.outputTokens += output - budget.maxOutputTokensPerCall;
-      Object.assign(usage.history[ticket.slot]!, metrics, {
+      Object.assign(usage.history[ticket.slot]!, tokenUsage, {
         elapsedMs: Math.round(performance.now() - started),
         status: checked ? 'valid' : complete ? 'invalid' : 'incomplete',
       });
       if (checked && !review) {
-        const artifact = { ...identity, model, candidates: checked.data, usage: metrics };
+        const artifact = { ...identity, model, candidates: checked.data, usage: tokenUsage };
         await tx.extractionChunk.upsert({
           where: { runId_chunkIndex: key },
           create: artifact,
@@ -338,6 +348,14 @@ export async function processChunks(
         ).length >= 2
       );
     });
+    metrics?.duration.observe(
+      {
+        layer: provider ? 'model' : 'simulator',
+        operation: reason,
+        outcome: checked ? 'valid' : complete ? 'invalid' : 'incomplete',
+      },
+      (performance.now() - started) / 1000,
+    );
     if (exceeded) throw new BudgetExhausted();
     if (checked) return checked.resolved;
     if (review) return [];
@@ -383,6 +401,7 @@ export async function processChunks(
         });
         if (!reservation) return null;
         const { available, viewer } = reservation;
+        const started = performance.now();
         const context = await conflictContext(
           db,
           viewer,
@@ -396,6 +415,10 @@ export async function processChunks(
         await locked(async (_, u) => {
           u.retrievedTokens -= available - (context?.retrievedTokens ?? 0);
         });
+        metrics?.duration.observe(
+          { layer: 'graph', operation: 'retrieve', outcome: context ? 'selected' : 'empty' },
+          (performance.now() - started) / 1000,
+        );
         return context;
       },
       async review(_, context) {

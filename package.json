@@ -16,6 +16,7 @@
     "test:temporal": "pnpm build:packages && node --import tsx --test apps/worker/test/temporal.integration.ts",
     "test:extraction": "pnpm build:packages && vitest run apps/worker/src/extraction && node --import tsx --test --test-concurrency=1 apps/worker/test/artifacts.integration.ts apps/worker/test/semantic.integration.ts apps/worker/test/extraction.integration.ts",
     "test:web": "pnpm build:packages && vitest run --config vitest.web.config.ts",
+    "test:operations": "node --import tsx --test tests/operations.integration.ts",
     "test:e2e": "playwright test --config tests/playwright.config.ts",
     "test:search": "pnpm build:packages && node --import tsx --test tests/search.integration.ts",
     "test:integration": "pnpm build:packages && node --import tsx --test --test-concurrency=1 tests/postgres.integration.ts tests/api.integration.ts tests/review.integration.ts tests/search.integration.ts tests/messaging.integration.ts apps/worker/test/temporal.integration.ts apps/worker/test/artifacts.integration.ts apps/worker/test/semantic.integration.ts apps/worker/test/extraction.integration.ts && vitest run --config vitest.web.config.ts",

@@ -58,8 +58,9 @@ export function requestExtraction(
   db: Database,
   viewer: Viewer,
   meetingId: string,
-  retry?: RetryInput,
-  mode: 'simulated' | 'llm' = 'simulated',
+  retry: RetryInput | undefined,
+  mode: 'simulated' | 'llm',
+  correlationId: string,
 ) {
   return db.$transaction(async (tx) => {
     const { transcriptHash } = await requireMeeting(tx, viewer, meetingId, 'extract');
@@ -128,7 +129,7 @@ export function requestExtraction(
       targetId: runId,
       metadata: { generation },
     });
-    await enqueueExtraction(tx, { runId, generation, correlationId: randomUUID() });
+    await enqueueExtraction(tx, { runId, generation, correlationId });
     return status(row);
   });
 }
