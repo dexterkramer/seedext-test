@@ -12,7 +12,11 @@ Only owners manage same-organization grants. Recipients see minimal meeting meta
 
 PostgreSQL relations enforce ownership, provenance and version constraints. JSONB holds variable extraction artifacts and usage. A correction, its revision and the audit event commit together. Stale edits return a conflict. The UI preserves the unsaved text for comparison.
 
-One tRPC contract serves the browser. The API commits a run and outbox row together and returns immediately. RabbitMQ delivers the event. Temporal accepts a stable workflow ID per generation before the consumer acknowledges delivery. Retries reuse validated chunks and only finalization publishes drafts. The extra broker costs startup time and another failure boundary. Its benefit is buffering dispatch independently of workflow execution.
+The tRPC API commits a run and its outbox event together, then returns immediately. The consumer acknowledges delivery once Temporal confirms the workflow start. A stable workflow ID per generation makes redelivery safe. Temporal manages retries, validated chunks survive interruptions and only finalization publishes drafts.
+
+## Why keep RabbitMQ
+
+The outbox dispatcher could start Temporal directly for today’s single subscriber. I chose RabbitMQ to standardize asynchronous communication over AMQP. Publisher confirms, acknowledgements and redelivery reduce custom messaging code. Future services can each consume events at their own pace through separate queues. I accept longer startup and another service to monitor and recover.
 
 ## What deserves model tokens
 

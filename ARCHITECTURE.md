@@ -112,6 +112,14 @@ flowchart LR
 
 Business data stays in the application PostgreSQL database. Temporal uses its own persistence database and never exposes its internal tables to Prisma. RabbitMQ messages and Temporal workflow/Activity parameters/results contain identifiers and small safe metadata, not transcript text, raw prompts, credentials, or raw model output. API and worker may share the same built Node image with different entry points. The outbox dispatcher, RabbitMQ workflow starter and Temporal Worker can run in one worker process initially; keep their responsibilities explicit. Run one instance by default and prove idempotence before scaling.
 
+### Why RabbitMQ sits between the outbox and Temporal
+
+The demo has one business subscriber, the Temporal workflow starter. Starting workflows directly from the outbox dispatcher would satisfy that requirement. We chose RabbitMQ to standardize asynchronous communication between services over AMQP. Durable queues buffer bursts, and publisher confirms, manual acknowledgements, redelivery and dead-letter routing reduce the messaging infrastructure we need to maintain ourselves. The trade-off is another service to start, monitor and recover.
+
+The dispatcher publishes `extraction.requested` to a durable direct exchange. The starter acknowledges the message after Temporal confirms the workflow start. PostgreSQL keeps the run and outbox event atomic. The application validates event contracts and handles duplicates with a stable workflow ID per generation. Temporal owns workflow progress, timeouts and Activity retries.
+
+**Future subscribers.** Multiple workers on one queue share deliveries. To give independent services their own copy of an event, bind one durable queue per subscription to the same exchange and routing key. For example, notifications and CRM synchronization could subscribe to a future approval event, each with its own backlog and idempotent handler. Neither subscription is part of the demo.
+
 ## 4. Repository structure
 
 ```text
