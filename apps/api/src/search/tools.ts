@@ -7,7 +7,7 @@ import {
 import type { Database } from '@seedext/db';
 import { requireMeeting } from '../authorization/access.js';
 import { meetingWhere } from '../authorization/meeting.js';
-import { SearchService } from './service.js';
+import { SearchService } from '@seedext/db';
 
 type Evidence = { id: string; speaker: string; start: number; end: number; excerpt: string };
 

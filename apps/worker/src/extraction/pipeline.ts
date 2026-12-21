@@ -1,5 +1,8 @@
+import { orchestrate } from './semantic.js';
+import { conflictContext } from './retrieval.js';
 import { z } from 'zod';
 import {
+  meetingWhere,
   extractionBudget,
   simulation,
   openAIProfile,
@@ -32,6 +35,7 @@ const reported = z
   })
   .refine((value) => (value.cachedInputTokens ?? 0) <= value.inputTokens);
 export interface MeetingExtractor {
+  escalation?: MeetingExtractor;
   provider?: { model: string; prefix: string; inputOverhead: number };
   counter: TokenCounter;
   extract: (request: {
@@ -48,6 +52,24 @@ export interface MeetingExtractor {
   }>;
 }
 const accounting = z.strictObject({
+  escalations: count.default(0),
+  retrievalCalls: count.default(0),
+  retrievedTokens: count.default(0),
+  history: z
+    .array(
+      z.strictObject({
+        model: z.string(),
+        reason: z.enum(['primary', 'schema', 'conflict']),
+        index: z.int(),
+        inputTokens: count,
+        outputTokens: count,
+        cachedInputTokens: count.optional(),
+        estimated: z.boolean().optional(),
+        elapsedMs: count.optional(),
+        status: z.enum(['reserved', 'valid', 'incomplete', 'invalid']),
+      }),
+    )
+    .default([]),
   model: z.string().optional(),
   calls: count,
   retries: count,
@@ -66,21 +88,24 @@ const accounting = z.strictObject({
 });
 type Usage = z.infer<typeof accounting>;
 
-function reserve(u: Usage, b: ExtractionBudget, index: number, input: number) {
+function reserve(u: Usage, b: ExtractionBudget, index: string, input: number) {
   const previous = u.attempts[index] ?? 0;
   if (
+    input > b.maxInputTokensPerCall ||
+    input + b.maxOutputTokensPerCall > b.contextTokens ||
     u.calls >= b.maxLlmCalls ||
     (previous && u.retries >= b.maxRetries) ||
     u.inputTokens + input > b.maxTotalInputTokens ||
     u.outputTokens + b.maxOutputTokensPerCall > b.maxTotalOutputTokens
   )
-    throw new BudgetExhausted();
+    return false;
   u.attempts[index] = previous + 1;
   if (previous) u.retries++;
   u.calls++;
   u.unsettled++;
   u.inputTokens += input;
   u.outputTokens += b.maxOutputTokensPerCall;
+  return true;
 }
 
 function validate(chunk: Chunk, value: unknown) {
@@ -109,7 +134,7 @@ export async function processChunks(
   const { provider } = extractor;
   const profile = provider ? openAIProfile : simulation;
   const where = { ...scope(execution), ...profile, state: 'PROCESSING', progress: 10 } as const;
-  const run = await db.extractionRun.findFirst({
+  const found = await db.extractionRun.findFirst({
     where,
     include: {
       meeting: {
@@ -132,7 +157,8 @@ export async function processChunks(
       },
     },
   });
-  if (!run) return;
+  if (!found) return;
+  const run = found;
   if (run.transcriptHash !== run.meeting.transcriptHash) throw new Error('Transcript changed');
   // Pending simulations created before M11 had no token ledger or external calls.
   const legacy =
@@ -143,6 +169,10 @@ export async function processChunks(
   const chunks = plan(segments, budget, counter, provider);
   const initial: Usage = {
     model: provider?.model ?? run.model,
+    history: [],
+    escalations: 0,
+    retrievalCalls: 0,
+    retrievedTokens: 0,
     calls: 0,
     retries: 0,
     cacheHits: 0,
@@ -177,37 +207,85 @@ export async function processChunks(
       return value;
     });
   }
-  const results: Candidate[] = [];
-  for (const chunk of chunks) {
+  type Reason = 'primary' | 'schema' | 'conflict';
+  const fallback = extractor.escalation;
+  const alternative = fallback?.provider?.model ?? 'simulator-review';
+  const turns = normalize(segments);
+  // Re-read membership at the point of use. No scope comes from model output.
+  async function authorize(tx: Prisma.TransactionClient) {
+    const viewer = await tx.user.findFirstOrThrow({
+      where: { id: run.requesterId, organizationId: run.organizationId },
+      select: { id: true, organizationId: true, name: true, role: true },
+    });
+    await tx.meeting.findFirstOrThrow({
+      where: meetingWhere(viewer, 'readPrivate', run.meetingId),
+      select: { id: true },
+    });
+    return viewer;
+  }
+
+  async function invoke(chunk: Chunk, reason: Reason) {
     signal.throwIfAborted();
+    const engine = reason === 'primary' ? extractor : fallback!;
+    const model = reason === 'primary' ? (provider?.model ?? run.model) : alternative;
+    const review = reason === 'conflict';
     const key = { runId: run.id, chunkIndex: chunk.index };
     const identity = {
       ...key,
       meetingId: run.meetingId,
       ...profile,
-      model: provider?.model ?? run.model,
       firstSegmentId: chunk.turns[0]!.id,
       lastSegmentId: chunk.turns.at(-1)!.id,
-      fingerprint: fingerprint(run, budget, counter, chunk),
+      fingerprint: fingerprint(
+        run,
+        budget,
+        { ...counter, id: counter.id + (fallback ? ':' + fallback.counter.id : '') },
+        chunk,
+      ),
     };
-    const hit = await locked(async (tx, usage) => {
-      const saved = await tx.extractionChunk.findFirst({
-        where: identity,
-        select: { candidates: true },
-      });
-      const cached = saved && validate(chunk, saved.candidates);
-      if (cached) {
-        usage.cacheHits++;
-        return cached.resolved;
+    const ticket = await locked(async (tx, usage) => {
+      if (!review) {
+        const saved = await tx.extractionChunk.findFirst({
+          where: {
+            ...identity,
+            model: { in: fallback ? [provider?.model ?? run.model, alternative] : [model] },
+          },
+          select: { candidates: true },
+        });
+        const cached = saved && validate(chunk, saved.candidates);
+        if (cached) {
+          usage.cacheHits++;
+          return { items: cached.resolved };
+        }
       }
-      reserve(usage, budget, chunk.index, chunk.inputTokens);
-      return null;
+      if (provider || reason !== 'primary') await authorize(tx);
+      if (
+        (reason !== 'primary' && usage.escalations >= budget.maxEscalations) ||
+        !reserve(
+          usage,
+          budget,
+          reason === 'primary' ? String(chunk.index) : reason + ':' + chunk.index,
+          chunk.inputTokens,
+        )
+      ) {
+        if (review) return { items: [] };
+        throw new BudgetExhausted();
+      }
+      if (reason !== 'primary') usage.escalations++;
+      const slot = usage.history.length;
+      usage.history.push({
+        model,
+        reason,
+        index: chunk.index,
+        inputTokens: chunk.inputTokens,
+        outputTokens: budget.maxOutputTokensPerCall,
+        status: 'reserved',
+      });
+      return { slot };
     });
-    if (hit) {
-      results.push(...hit);
-      continue;
-    }
-    const response = await extractor.extract({
+    if ('items' in ticket) return ticket.items!;
+    const started = performance.now();
+    const response = await engine.extract({
       input: chunk.input,
       lines: chunk.lines,
       index: chunk.index,
@@ -217,16 +295,23 @@ export async function processChunks(
     signal.throwIfAborted();
     const actual = response.usage && reported.parse(response.usage);
     const input = actual?.inputTokens ?? chunk.inputTokens;
-    // A truncated response may contain only a fragment of the generated output.
     const output =
       actual?.outputTokens ??
       (response.finish === 'stop' && response.output !== null
-        ? (response.estimatedOutputTokens ?? counter.count(JSON.stringify(response.output) ?? ''))
+        ? (response.estimatedOutputTokens ??
+          engine.counter.count(JSON.stringify(response.output) ?? ''))
         : budget.maxOutputTokensPerCall);
     const exceeded = input > chunk.inputTokens || output > budget.maxOutputTokensPerCall;
-    const valid = response.finish === 'stop' && !exceeded && output < budget.maxOutputTokensPerCall;
-    const checked = valid ? validate(chunk, response.output) : null;
-    await locked(async (tx, usage) => {
+    const complete =
+      response.finish === 'stop' && !exceeded && output < budget.maxOutputTokensPerCall;
+    const checked = complete ? validate(chunk, response.output) : null;
+    const metrics = {
+      inputTokens: input,
+      outputTokens: output,
+      estimated: !actual,
+      cachedInputTokens: actual?.cachedInputTokens ?? 0,
+    };
+    const repeated = await locked(async (tx, usage) => {
       usage.unsettled--;
       if (actual) {
         usage.reportedInputTokens += input;
@@ -235,26 +320,96 @@ export async function processChunks(
       }
       usage.inputTokens += input - chunk.inputTokens;
       usage.outputTokens += output - budget.maxOutputTokensPerCall;
-      if (!checked) return;
-      const artifact = {
-        ...identity,
-        candidates: checked.data,
-        usage: {
-          inputTokens: input,
-          outputTokens: output,
-          estimated: !actual,
-          cachedInputTokens: actual?.cachedInputTokens ?? 0,
-        },
-      };
-      await tx.extractionChunk.upsert({
-        where: { runId_chunkIndex: key },
-        create: artifact,
-        update: artifact,
+      Object.assign(usage.history[ticket.slot]!, metrics, {
+        elapsedMs: Math.round(performance.now() - started),
+        status: checked ? 'valid' : complete ? 'invalid' : 'incomplete',
       });
+      if (checked && !review) {
+        const artifact = { ...identity, model, candidates: checked.data, usage: metrics };
+        await tx.extractionChunk.upsert({
+          where: { runId_chunkIndex: key },
+          create: artifact,
+          update: artifact,
+        });
+      }
+      return (
+        usage.history.filter(
+          (c) => c.index === chunk.index && c.reason === 'primary' && c.status === 'invalid',
+        ).length >= 2
+      );
     });
     if (exceeded) throw new BudgetExhausted();
-    if (!checked) throw new Error('Incomplete or invalid extraction');
-    results.push(...checked.resolved);
+    if (checked) return checked.resolved;
+    if (review) return [];
+    if (reason === 'primary' && complete && repeated && fallback && budget.maxEscalations)
+      return null;
+    throw new Error('Incomplete or invalid extraction');
   }
+
+  const results = await orchestrate(
+    {
+      groupLimit: fallback ? budget.maxRetrievalCalls : 0,
+      async primary(start) {
+        const items: Candidate[] = [];
+        for (let i = start; i < chunks.length; i++) {
+          const facts = await invoke(chunks[i]!, 'primary');
+          if (!facts) return { items, repair: i };
+          items.push(...facts);
+        }
+        return { items };
+      },
+      async repair(index) {
+        const chunk = chunks[index]!;
+        const inputTokens =
+          fallback!.counter.count(chunk.input) + (fallback!.provider?.inputOverhead ?? 0);
+        const facts = await invoke({ ...chunk, inputTokens }, 'schema');
+        if (!facts) throw new Error('Invalid repair');
+        return facts;
+      },
+      async retrieve(group, index) {
+        const reservation = await locked(async (tx, u) => {
+          const available = budget.maxRetrievedTokens - u.retrievedTokens;
+          if (
+            !available ||
+            u.retrievalCalls >= budget.maxRetrievalCalls ||
+            u.escalations >= budget.maxEscalations ||
+            u.calls >= budget.maxLlmCalls
+          )
+            return null;
+          const viewer = await authorize(tx);
+          u.retrievalCalls++;
+          u.retrievedTokens += available;
+          return { available, viewer };
+        });
+        if (!reservation) return null;
+        const { available, viewer } = reservation;
+        const context = await conflictContext(
+          db,
+          viewer,
+          run.meetingId,
+          turns,
+          group,
+          index,
+          available,
+          fallback!,
+        );
+        await locked(async (_, u) => {
+          u.retrievedTokens -= available - (context?.retrievedTokens ?? 0);
+        });
+        return context;
+      },
+      async review(_, context) {
+        try {
+          return (await invoke(context, 'conflict')) ?? [];
+        } catch (error) {
+          signal.throwIfAborted();
+          // Optional adjudication cannot erase valid drafts on provider failure.
+          if (error instanceof Error && error.message === 'PROVIDER_FAILED') return [];
+          throw error;
+        }
+      },
+    },
+    signal,
+  );
   await db.extractionRun.updateMany({ where, data: { result: results, progress: 60 } });
 }

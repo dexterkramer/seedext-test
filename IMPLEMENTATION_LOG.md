@@ -480,3 +480,34 @@ access for drafts. Assignment alone confers no rights.
   latency, quality and cache savings remain unmeasured.
 - Delivery risk remains high with M14 and the final M15–M16 gates ahead
   of the noon Paris deadline. No scope changes.
+
+## M14 — 2026-12-21 — Gate passed, awaiting human acceptance
+
+- Added bounded LangGraph routing inside the Temporal chunk Activity.
+  PostgreSQL retains validated chunks, call reservations, selected models,
+  reasons and usage across attempts. No graph checkpoint store. Initial
+  extraction still covers every turn. No external tracing in either mode.
+- Shared CASL and FTS through the database package. Recheck private access
+  for retrieval and provider calls. Exact deduplication precedes same-title
+  conflict review. A distinct optional model can confirm an existing fact
+  or repair a chunk after two invalid primary outputs. Inconclusive reviews
+  preserve both alternatives. New runs cap lookups at 3, retrieved tokens
+  at 2,048 and second-model calls at 2 within the overall run budget.
+- Review caught my initial use of a source position for retry accounting.
+  Separate groups could share a retry slot. Keyed attempts by operation
+  and index. The added zero-retry, three-conflict regression passed.
+- Frozen install and `pnpm data:inspect` passed. `pnpm test:extraction`
+  passed 18 unit and 33 integration checks before that extra regression.
+  The focused semantic suite then passed 12 checks against PostgreSQL
+  and fake OpenAI HTTP responses. `pnpm verify` passed 98 Vitest tests,
+  4 fixture checks, 1 asset check, types, lint, formatting and 7 builds.
+  Vite still warns about bundle size.
+- `pnpm test:integration` passed 82 Node checks and 1 French React test
+  with HTTP, PostgreSQL, RabbitMQ and Temporal. One conflict crossed the
+  full stack with fake primary and review models and produced one draft.
+  `pnpm test:e2e` passed 1 Chrome journey on a fresh Compose build. Three
+  worker probes logged ready but exceeded 10 seconds before the fourth
+  succeeded. No timeout settings changed. No final failures or skips.
+- Hosted CI and optional live benchmarks were not run. No measured quality
+  or cost gains. Different titles are not compared. Cold-start timing and
+  the remaining M15–M16 gates are delivery risks. No scope changes.

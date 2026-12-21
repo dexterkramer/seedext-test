@@ -2,6 +2,7 @@ import { databaseUrl, logLevel, parseConfig, readSecret, type Env } from '@seede
 import { z } from 'zod';
 
 const infrastructure = {
+  tracing: z.literal(false),
   TEMPORAL_ADDRESS: z
     .string()
     .regex(/^[a-z0-9][a-z0-9.-]*:[1-9]\d{0,4}$/i)
@@ -29,7 +30,7 @@ const schema = z
       LLM_MODEL: model,
       LLM_ESCALATION_MODEL: model.optional(),
       LLM_PROMPT_CACHE: z.enum(['off', 'on']).default('off'),
-      tracing: z.literal(false),
+
       LLM_API_KEY: z.string().min(1),
     }),
   ])

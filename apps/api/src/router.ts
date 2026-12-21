@@ -1,4 +1,4 @@
-import { SearchService } from './search/service.js';
+import { SearchService } from '@seedext/db';
 import { itemSearch, itemPage, transcriptSearch, transcriptPage } from '@seedext/contracts';
 import { initTRPC, TRPCError } from '@trpc/server';
 import type { Database } from '@seedext/db';

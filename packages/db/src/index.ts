@@ -14,3 +14,5 @@ export type Database = ReturnType<typeof database>;
 export { type Meeting, Prisma } from './generated/client.js';
 export * from './outbox.js';
 export * from './budget.js';
+export * from './meeting.js';
+export * from './search.js';

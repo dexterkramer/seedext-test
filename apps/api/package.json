@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@casl/ability": "^7.1.4",
-    "@casl/prisma": "^2.2.1",
     "@fastify/helmet": "^13.0.0",
     "@fastify/rate-limit": "^10.0.0",
     "@seedext/config": "workspace:*",

@@ -1,4 +1,5 @@
-import { Prisma, type Database } from '@seedext/db';
+import { Prisma } from './generated/client.js';
+import type { Database } from './index.js';
 import {
   itemPage,
   transcriptPage,
@@ -7,7 +8,7 @@ import {
   type Viewer,
 } from '@seedext/contracts';
 import type { z } from 'zod';
-import { meetingWhere } from '../authorization/meeting.js';
+import { meetingWhere } from './meeting.js';
 
 const { sql, empty } = Prisma;
 type Items = z.output<typeof itemSearch>;

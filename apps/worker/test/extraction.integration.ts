@@ -483,6 +483,8 @@ test(
       const { openAIExtractor } = await import('../src/extraction/provider.js');
       let attempts = 0;
       const model = 'gpt-4.1-mini';
+      const selected = { title: 'le', assignee: 'S1', dueDate: null, sources: [1] };
+      let conflict = false;
       const adapter = openAIExtractor(
         { LLM_API_KEY: 'fake', LLM_MODEL: model, LLM_PROMPT_CACHE: 'off' },
         async (_, init) => {
@@ -491,7 +493,9 @@ test(
           assert.equal(body.model, model);
           assert.equal(body.prompt_cache_key, undefined);
           assert.equal(body.max_tokens, 1024);
-          const facts = { actions: [], decisions: [{ title: 'Synthetic decision', sources: [1] }] };
+          const facts = conflict
+            ? { actions: [selected, { ...selected, assignee: null }], decisions: [] }
+            : { actions: [], decisions: [{ title: 'Synthetic decision', sources: [1] }] };
           return Response.json({
             model,
             choices: [
@@ -510,7 +514,32 @@ test(
           });
         },
       );
-      stop = await launch('success', adapter);
+      let reviews = 0;
+      const escalation = openAIExtractor(
+        { LLM_API_KEY: 'fake', LLM_MODEL: 'gpt-4.1', LLM_PROMPT_CACHE: 'off' },
+        async (_, init) => {
+          reviews++;
+          const body = JSON.parse(String(init?.body));
+          assert.equal(body.model, 'gpt-4.1');
+          const context = JSON.parse(body.messages[1].content);
+          assert.equal(context.review, selected.title);
+          assert.ok(context.turns.length <= 4);
+          return Response.json({
+            model: body.model,
+            choices: [
+              {
+                index: 0,
+                finish_reason: 'stop',
+                message: {
+                  role: 'assistant',
+                  content: JSON.stringify({ actions: [selected], decisions: [] }),
+                },
+              },
+            ],
+          });
+        },
+      );
+      stop = await launch('success', { ...adapter, escalation });
       await t.test('a provider worker cannot transmit a pending simulation', async () => {
         const key = { meetingId: 'm-005' };
         await request('extraction.request', 'u-105', key);
@@ -523,7 +552,7 @@ test(
       });
       await t.test(
         'worker uses LangChain through fake HTTP, Temporal retries truncation and persists one validated draft',
-        async () => {
+        async (sub) => {
           const server = await createServer(
             apiConfig({
               APP_MODE: 'demo',
@@ -566,6 +595,37 @@ test(
               sourceSegmentIds: ['s1'],
               reviewState: 'DRAFT',
             });
+            assert.equal(reviews, 0);
+            await sub.test(
+              'Temporal routes one conflicting group through scoped FTS and the second model',
+              async () => {
+                conflict = true;
+                const scope = { meetingId: 'm-005' };
+                const job = runStatus.parse(await api('extraction.request', 'u-105', scope));
+                assert.equal(await send(), true);
+                await until(
+                  async () =>
+                    runStatus.parse(await api('extraction.status', 'u-105', scope)).state ===
+                    'COMPLETED',
+                );
+                const saved = await db.extractionRun.findUniqueOrThrow({
+                  where: { id: job.runId },
+                });
+                assert.partialDeepStrictEqual(saved.usage, {
+                  calls: 2,
+                  escalations: 1,
+                  retrievalCalls: 1,
+                  unsettled: 0,
+                });
+                assert.equal(reviews, 1);
+                const detail = privateMeeting.parse(await api('meetings.get', 'u-105', scope));
+                assert.equal(detail.results.length, 1);
+                assert.partialDeepStrictEqual(detail.results[0], {
+                  title: selected.title,
+                  reviewState: 'DRAFT',
+                });
+              },
+            );
           } finally {
             await server.close();
           }

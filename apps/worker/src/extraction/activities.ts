@@ -104,6 +104,13 @@ export function extractionActivities(
         execution,
         {
           ...extractor,
+          escalation: extractor.escalation && {
+            ...extractor.escalation,
+            async extract(request) {
+              context.heartbeat();
+              return extractor.escalation!.extract(request);
+            },
+          },
           async extract(request) {
             context.heartbeat();
             if (

@@ -4,7 +4,7 @@ import {
   initiationId,
   simulation,
   openAIProfile,
-  simulatorBudget,
+  semanticBudget,
   type Database,
 } from '@seedext/db';
 import { runStatus, type Viewer, type RetryInput } from '@seedext/contracts';
@@ -118,7 +118,7 @@ export function requestExtraction(
             id: runId,
             workflowId,
             requesterId,
-            budget: simulatorBudget,
+            budget: semanticBudget,
           },
           select,
         });

@@ -12,9 +12,9 @@ export const extractionBudget = z.strictObject({
   maxLlmCalls: positive,
   maxRetries: count,
   overlapTurns: count.max(2),
-  maxRetrievalCalls: z.literal(0),
-  maxRetrievedTokens: z.literal(0),
-  maxEscalations: z.literal(0),
+  maxRetrievalCalls: count.max(3),
+  maxRetrievedTokens: count.max(2048),
+  maxEscalations: count.max(2),
 });
 
 export type ExtractionBudget = z.infer<typeof extractionBudget>;
@@ -31,4 +31,11 @@ export const simulatorBudget: ExtractionBudget = {
   maxRetrievalCalls: 0,
   maxRetrievedTokens: 0,
   maxEscalations: 0,
+};
+
+export const semanticBudget: ExtractionBudget = {
+  ...simulatorBudget,
+  maxRetrievalCalls: 3,
+  maxRetrievedTokens: 2048,
+  maxEscalations: 2,
 };

@@ -51,6 +51,15 @@ async function main() {
       config.EXTRACTOR_MODE === 'llm'
         ? (await import('./extraction/provider.js')).openAIExtractor(config)
         : undefined;
+    const escalation =
+      config.EXTRACTOR_MODE === 'llm' &&
+      config.LLM_ESCALATION_MODEL &&
+      config.LLM_ESCALATION_MODEL !== config.LLM_MODEL
+        ? (await import('./extraction/provider.js')).openAIExtractor({
+            ...config,
+            LLM_MODEL: config.LLM_ESCALATION_MODEL,
+          })
+        : undefined;
     if (check) return await dispatch();
     const { createWorker, installRuntime } = await import('./temporal/runtime.js');
     const { extractionActivities } = await import('./extraction/activities.js');
@@ -62,7 +71,7 @@ async function main() {
       extractionActivities(
         db,
         config.EXTRACTOR_MODE === 'simulated' ? config.SIMULATOR_MODE : 'success',
-        extractor,
+        extractor ? { ...extractor, escalation } : undefined,
       ),
     );
     const start = workflowStarter(

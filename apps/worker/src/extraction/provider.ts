@@ -11,7 +11,7 @@ import { compact } from './core.js';
 import type { MeetingExtractor } from './pipeline.js';
 import { supportedModel, type workerConfig } from '../config.js';
 
-// Input contracts only. M13 never binds tools to the model.
+// The graph controls tool invocation. Models receive no executable tools.
 export const evidenceSchemas = {
   searchTranscript: searchTranscriptArgs,
   getSegments: getSegmentsArgs,
@@ -65,7 +65,7 @@ export function openAIExtractor(config: Settings, transport?: typeof fetch) {
   const encoding = (tokenizer ??= new Tiktoken(o200k));
   const count = (text: string) => encoding.encode(text, [], []).length;
   const counter = { id: 'o200k_base-v1:' + prefixHash, estimated: true, count };
-  const extract: MeetingExtractor['extract'] = async ({ lines, maxOutputTokens, signal }) => {
+  const extract: MeetingExtractor['extract'] = async ({ input, maxOutputTokens, signal }) => {
     const timeout = 7000;
     try {
       signal.throwIfAborted();
@@ -88,7 +88,7 @@ export function openAIExtractor(config: Settings, transport?: typeof fetch) {
         modelKwargs: { store: false },
       });
       const message = await chat.invoke(
-        [new SystemMessage(promptPrefix), new HumanMessage(JSON.stringify(lines))],
+        [new SystemMessage(promptPrefix), new HumanMessage(input.slice(promptPrefix.length))],
         {
           signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
           response_format: format,

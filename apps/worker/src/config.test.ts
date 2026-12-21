@@ -21,6 +21,7 @@ test('simulator defaults do not resolve or retain credentials', () => {
     EXTRACTOR_MODE: 'simulated',
     SIMULATOR_MODE: 'success',
     LOG_LEVEL: 'info',
+    tracing: false,
   });
 });
 test('direct and mounted secrets are equivalent', () => {
@@ -40,6 +41,7 @@ test('direct and mounted secrets are equivalent', () => {
 
 test.each([
   { ...services, SIMULATOR_MODE: 'canary' },
+  { ...services, LANGSMITH_TRACING: 'true' },
   llm,
   { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: 'unsupported' },
   { ...llm, LLM_API_KEY: 'canary', LLM_ESCALATION_MODEL: 'bad model' },

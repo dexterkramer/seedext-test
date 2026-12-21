@@ -40,7 +40,7 @@ Open **Search** as `u-101`. Choose **Transcript**, select the bilingual meeting 
 
 PostgreSQL GIN expression indexes track changes automatically. The `simple` configuration matches all entered words case-insensitively, retaining French and English stop words. Accents and inflections matter. Run `pnpm test:search` with Docker for isolated HTTP, PostgreSQL and evidence checks.
 
-The read-only evidence functions are internal. Each binding checks private access and allows three calls, up to five segments per call and 2,048 serialized UTF-8 bytes cumulatively as a conservative token estimate. Duplicate and oversized results are omitted. These limits are in memory. The simulator still processes every turn with retrieval disabled.
+The standalone read-only evidence functions are internal. Each binding checks private access and allows three calls, up to five segments per call and 2,048 serialized UTF-8 bytes cumulatively as a conservative token estimate. Duplicate and oversized results are omitted. These limits are in memory. The simulator still processes every turn with retrieval disabled.
 
 ## Try the meeting API
 
@@ -75,13 +75,21 @@ For a fresh meeting, set `SIMULATOR_MODE=fail-first-generation` in the shell bef
 
 Run `pnpm test:extraction` with Docker and no model key. It checks all original turns, the simulator baseline, PostgreSQL reservations and artifacts, and the HTTP → PostgreSQL → RabbitMQ → Temporal → PostgreSQL → HTTP journey. The integration cases also run in `pnpm test:integration`.
 
-The worker keeps the full text of every utterance and uses meeting-local turn and speaker IDs. The simulator counts UTF-8 bytes as a conservative **estimate**. These numbers are neither provider token counts nor a billing benchmark. The version 1 defaults in `packages/db/src/budget.ts` allow 7,168 input units including the prefix and reserve 1,024 output units per call. The run allows 200,000 input units, 16,384 output units, 40 calls and five repeat attempts across chunks. Retrieval and escalation are disabled.
+The worker keeps the full text of every utterance and uses meeting-local turn and speaker IDs. The simulator counts UTF-8 bytes as a conservative **estimate**. These numbers are neither provider token counts nor a billing benchmark. The version 1 defaults in `packages/db/src/budget.ts` allow 7,168 input units including the prefix and reserve 1,024 output units per call. The run allows 200,000 input units, 16,384 output units, 40 calls and five repeat attempts across chunks. The default simulator uses the same LangGraph orchestration with no second model.
 
-With these limits, 11 meetings fit in one request. The 1,142 turns of `m-004` span 14 chunks, with at most one repeated turn at each boundary. An oversized turn fails without clipping. `apps/worker/test/baseline.json` records expected simulator item types, evidence and internal assignments on five representative meetings. This is a regression baseline, not a human evaluation of extraction quality.
+With these limits in simulation, 11 meetings fit in one request. The 1,142 turns of `m-004` span 14 chunks, with at most one repeated turn at each boundary. An oversized turn fails without clipping. `apps/worker/test/baseline.json` records expected simulator item types, evidence and internal assignments on five representative meetings. This is a regression baseline, not a human evaluation of extraction quality.
 
 The worker reserves input and output in PostgreSQL before a call and releases the row lock before processing. Unknown outcomes keep the reservation. Reported usage replaces the reservation when available and cached input is included once. The run's `usage` counts simulated calls, repeat attempts, unsettled reservations and validated cache hits. The simulator makes zero external calls.
 
-Retries reuse only valid chunks matching the exact input, speaker mapping, run, tenant, meeting, transcript hash, counter, prompt/schema, model and configuration. Exact duplicates combine evidence. Conflicting assignments or dates stay separate for review. Truncated or invalid output cannot become a completed artifact. Only finalization publishes drafts. Exhaustion stops the run with `BUDGET_EXHAUSTED` and disables retry. An ordinary failure can be retried within the remaining budget.
+Retries reuse only valid chunks matching the exact input, speaker mapping, run, tenant, meeting, transcript hash, counter, prompt/schema, model and configuration. Exact duplicates combine evidence. Unresolved assignments or dates stay separate for review. Truncated or invalid output cannot become a completed artifact. Only finalization publishes drafts. Exhausting a required extraction budget stops the run with `BUDGET_EXHAUSTED` and disables retry. An ordinary failure can be retried within the remaining budget.
+
+### Bounded model routing
+
+LangGraph runs inside a Temporal Activity without a separate checkpoint store. PostgreSQL holds validated chunks and cumulative reservations across retries. The primary model processes every turn. After two invalid structured results on the same chunk, a configured second model can retry that chunk. Transport errors and truncation keep their existing Temporal retry path.
+
+After exact deduplication, competing assignments or dates with the same normalized title can trigger a meeting-scoped PostgreSQL search. The worker rechecks the requester’s private access. It combines cited turns with up to three search hits, capped at ten original turns per review. A second model can confirm one existing alternative with matching evidence. Missing matches, insufficient optional budget or inconclusive reviews leave conflicting drafts for a human. Different titles are not matched semantically.
+
+New runs allow at most three lookups, 2,048 retrieved tokens and two second-model calls across both paths. These calls also consume the overall run budget. Retrieved text counts toward model input when sent. The retrieval counter tracks the evidence allowance separately. `usage.history` records each model, routing reason, reserved or settled tokens and elapsed time on returned responses. No pricing is configured.
 
 ## Review and sharing
 
@@ -167,10 +175,10 @@ Compose and local processes default to simulation. Run `pnpm test:extraction` wi
 Live mode incurs charges and sends compact transcript turns to OpenAI. Use only separately authorized synthetic input in an isolated local stack. Anyone with demo access can switch users and trigger extraction. Keep the demo private. To opt in outside Compose, follow these steps.
 
 1. Set `EXTRACTOR_MODE=llm` in both API and worker processes. This selects the run profile. Mismatched workers fail closed. Keep simulators and live workers on separate databases, queues and Temporal task queues.
-2. In the **worker only**, set `LLM_MODEL=gpt-4.1-mini` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE`. Keep secrets outside the repository. The adapter accepts GPT-4.1 and GPT-4o family identifiers with the local o200k tokenizer. Check model availability before use. `LLM_ESCALATION_MODEL` is optional and unused in this single-model step.
+2. In the **worker only**, set `LLM_MODEL=gpt-4.1-mini` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE`. Keep secrets outside the repository. The adapter accepts GPT-4.1 and GPT-4o family identifiers with the local o200k tokenizer. Check model availability before use. Optionally set `LLM_ESCALATION_MODEL` to a distinct supported model such as `gpt-4.1` for bounded review. Leaving it unset or equal to the primary keeps single-model extraction.
 3. Keep tracing disabled. `LLM_PROMPT_CACHE=off` omits cache hints. Opting in with `on` sends a stable prefix key for GPT-4.1 only. A hint does not guarantee a cache hit or control provider retention.
 
-Each chunk has one structured call per attempt, a seven-second timeout and no SDK retries. Temporal manages retries. The ledger records the selected model, reported input (including any reported cached portion) and output. Missing usage falls back to estimates. When parsing or transport fails before usage reaches the adapter, the full reservation remains charged. Tool schemas are defined but no model tools are enabled. No live quality, latency or savings measurements are claimed.
+Each model call has a seven-second timeout and no SDK retries. Temporal manages retries. The ledger records the selected model, reported input (including any reported cached portion) and output. Missing usage falls back to estimates. When parsing or transport fails before usage reaches the adapter, the full reservation remains charged. The graph controls read-only evidence access. Models cannot execute tools. No live quality, latency or savings measurements are claimed.
 
 Compose builds separate targets for init, API, worker and web. Each runs separately as a non-root user with its own environment. The local demo uses Vite preview to serve the compiled web assets. Use production hosting before external deployment.
 
