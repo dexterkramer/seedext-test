@@ -23,10 +23,18 @@ const extraction = proxyActivities<ReturnType<typeof extractionActivities>>({
   retry: { maximumAttempts: 3, initialInterval: '500ms', maximumInterval: '2s' },
 });
 
+// One Activity can process multiple chunks. Each external call is capped at
+// seven seconds and the persistent run budget allows at most forty attempts.
+const chunks = proxyActivities<ReturnType<typeof extractionActivities>>({
+  startToCloseTimeout: '5m',
+  heartbeatTimeout: '15s',
+  retry: { maximumAttempts: 3, initialInterval: '500ms', maximumInterval: '2s' },
+});
+
 export async function extractionWorkflow(execution: Execution) {
   try {
     await extraction.prepareExtraction(execution);
-    await extraction.simulateExtraction(execution);
+    await chunks.simulateExtraction(execution);
     await extraction.consolidateResults(execution);
     await extraction.finalizeExtraction(execution);
   } catch {

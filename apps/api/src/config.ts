@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 const schema = z
   .object({
+    EXTRACTOR_MODE: z.enum(['simulated', 'llm']).optional(),
     APP_MODE: z.literal('demo'),
     DATABASE_URL: databaseUrl,
     API_HOST: z.enum(['127.0.0.1', '0.0.0.0']).default('127.0.0.1'),

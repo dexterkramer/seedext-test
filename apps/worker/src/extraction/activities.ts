@@ -1,5 +1,12 @@
 import { Context, ApplicationFailure } from '@temporalio/activity';
-import { initiationId, type Database, type Execution, type Prisma } from '@seedext/db';
+import {
+  simulation,
+  openAIProfile,
+  initiationId,
+  type Database,
+  type Execution,
+  type Prisma,
+} from '@seedext/db';
 import { z } from 'zod';
 import { reviewItem } from '@seedext/contracts';
 import { BudgetExhausted, candidates, consolidate } from './core.js';
@@ -70,25 +77,35 @@ export function extractionActivities(
   mode: SimulatorMode,
   extractor: MeetingExtractor = simulator,
 ) {
+  const profile = extractor.provider ? openAIProfile : simulation;
   return {
     prepareExtraction: activity(db, async (execution) => {
       await db.$transaction(async (tx) => {
         const [run] = await tx.extractionRun.updateManyAndReturn({
-          where: { ...scope(execution), state: 'PENDING' },
+          where: { ...scope(execution), ...profile, state: 'PENDING' },
           data: { state: 'PROCESSING', startedAt: new Date(), progress: 10 },
         });
         if (run) await audit(tx, run, 'EXTRACTION_STARTED');
+        else if (
+          await tx.extractionRun.findFirst({
+            where: { ...scope(execution), state: { in: ['PENDING', 'PROCESSING'] }, NOT: profile },
+            select: { id: true },
+          })
+        )
+          throw new Error('Extractor mismatch');
       });
     }),
     simulateExtraction: activity(db, async (execution) => {
       const context = Context.current();
-      await context.sleep(1000);
+      context.heartbeat();
+      if (!extractor.provider) await context.sleep(1000);
       await processChunks(
         db,
         execution,
         {
-          counter: extractor.counter,
+          ...extractor,
           async extract(request) {
+            context.heartbeat();
             if (
               (mode === 'fail-first-generation' && execution.generation === 1) ||
               (mode === 'transient' && context.info.attempt === 1)
@@ -101,7 +118,7 @@ export function extractionActivities(
       );
     }),
     consolidateResults: activity(db, async (execution) => {
-      const where = { ...scope(execution), state: 'PROCESSING', progress: 60 } as const;
+      const where = { ...scope(execution), ...profile, state: 'PROCESSING', progress: 60 } as const;
       const run = await db.extractionRun.findFirst({ where, select: { result: true } });
       if (!run) return;
       await db.extractionRun.updateMany({
@@ -113,7 +130,7 @@ export function extractionActivities(
       await db.$transaction(async (tx) => {
         // The conditional transition locks this generation. A rollback undoes every draft and audit write.
         const [run] = await tx.extractionRun.updateManyAndReturn({
-          where: { ...scope(execution), state: 'PROCESSING', progress: 85 },
+          where: { ...scope(execution), ...profile, state: 'PROCESSING', progress: 85 },
           data: { state: 'COMPLETED', progress: 100, finishedAt: new Date() },
         });
         if (!run) return;

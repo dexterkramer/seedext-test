@@ -48,3 +48,13 @@ export const transcriptPage = z.strictObject({
     .array()
     .max(20),
 });
+export const searchTranscriptArgs = z.strictObject({
+  query: searchTerm,
+  limit: z.int().min(1).max(5).default(3),
+});
+export const getSegmentsArgs = z.strictObject({
+  ids: z
+    .array(z.string().regex(/^s[1-9]\d{0,6}$/))
+    .min(1)
+    .max(5),
+});

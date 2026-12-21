@@ -447,3 +447,36 @@ access for drafts. Assignment alone confers no rights.
   failures or skips. Hosted CI was not run.
 - No scope changes. Delivery risk remains high with M13–M14 and the
   M15–M16 hardening and submission gates still ahead.
+
+## M13 — 2026-12-21 — Gate passed, awaiting human acceptance
+
+- Added the approved LangChain OpenAI adapter behind `MeetingExtractor`,
+  local o200k tokenization, versioned compact structured output, shared
+  evidence input schemas and optional cache hints. Server configuration
+  selects the profile. Only the worker gets model IDs and credentials.
+  Compose stays simulated. No live calls, tool loop or escalation.
+- The worker pins the model and prefix fingerprint, reserves schema and
+  output capacity, and accounts for reported cached input once. Provider
+  calls time out after 7 seconds. Temporal owns retries with heartbeats
+  during chunk processing. Mismatched workers fail closed.
+- I initially assumed the SDK would return usage after malformed JSON,
+  truncation or filtering. Three fake tests exposed earlier parser errors.
+  These failures retain the full reservation and expose a safe error.
+  Fixed TypeScript narrowing and a browser-only test type. All 9 adapter
+  tests passed. A formatting command initially joined paths into one
+  argument and was rerun with individual paths.
+- `pnpm install --frozen-lockfile`, `pnpm data:inspect` and
+  `pnpm test:extraction` passed (18 unit and 21 integration checks,
+  overlapping the full gates). The fake HTTP transport exercised the real
+  LangChain and OpenAI clients. A truncated attempt followed by a Temporal
+  retry produced one validated draft. A pending simulation made zero
+  provider requests. `pnpm verify` passed 97 Vitest tests, 4 fixture
+  checks, 1 asset check, types, lint, formatting and 7 builds. Vite still
+  warns about bundle size.
+- `pnpm test:integration` passed 69 Node checks and 1 French React test
+  using HTTP, PostgreSQL, RabbitMQ and Temporal. `pnpm test:e2e` passed
+  1 Chrome journey on a fresh Compose build. No final failures or skips.
+  Hosted CI and live OpenAI were not run. Provider availability, costs,
+  latency, quality and cache savings remain unmeasured.
+- Delivery risk remains high with M14 and the final M15–M16 gates ahead
+  of the noon Paris deadline. No scope changes.

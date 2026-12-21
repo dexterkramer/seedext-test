@@ -47,7 +47,10 @@ async function main() {
   try {
     const { checkTemporal } = await import('./temporal/check.js');
     await checkTemporal(config);
-    if (config.EXTRACTOR_MODE !== 'simulated') throw new Error('Unsupported extractor');
+    const extractor =
+      config.EXTRACTOR_MODE === 'llm'
+        ? (await import('./extraction/provider.js')).openAIExtractor(config)
+        : undefined;
     if (check) return await dispatch();
     const { createWorker, installRuntime } = await import('./temporal/runtime.js');
     const { extractionActivities } = await import('./extraction/activities.js');
@@ -56,7 +59,11 @@ async function main() {
     installRuntime((severity) => logger.warn({ event: 'temporal.diagnostic', severity }));
     const { worker, connection } = await createWorker(
       config,
-      extractionActivities(db, config.SIMULATOR_MODE),
+      extractionActivities(
+        db,
+        config.EXTRACTOR_MODE === 'simulated' ? config.SIMULATOR_MODE : 'success',
+        extractor,
+      ),
     );
     const start = workflowStarter(
       new Client({ connection, namespace: config.TEMPORAL_NAMESPACE }),

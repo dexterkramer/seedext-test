@@ -58,7 +58,7 @@
     "running": "Extraction in progress",
     "heading": "Actions and decisions",
     "startError": "The service could not start extraction.",
-    "simulationError": "The simulation failed. You can retry extraction.",
+    "failure": "Extraction failed. You can retry extraction.",
     "background": "You can open another meeting while extraction runs.",
     "description": "Identify actions and decisions in this meeting’s transcript.",
     "progress": "Progress",

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   extractionBudget,
   simulation,
+  openAIProfile,
   simulatorBudget,
   initiationId,
   type Execution,
@@ -31,6 +32,7 @@ const reported = z
   })
   .refine((value) => (value.cachedInputTokens ?? 0) <= value.inputTokens);
 export interface MeetingExtractor {
+  provider?: { model: string; prefix: string; inputOverhead: number };
   counter: TokenCounter;
   extract: (request: {
     input: string;
@@ -41,10 +43,12 @@ export interface MeetingExtractor {
   }) => Promise<{
     output: unknown;
     finish: 'stop' | 'length';
+    estimatedOutputTokens?: number;
     usage?: z.infer<typeof reported>;
   }>;
 }
 const accounting = z.strictObject({
+  model: z.string().optional(),
   calls: count,
   retries: count,
   cacheHits: count,
@@ -93,7 +97,7 @@ export const scope = (execution: Execution) => ({
   id: execution.runId,
   generation: execution.generation,
   workflowId: initiationId(execution),
-  ...simulation,
+  OR: [simulation, openAIProfile],
 });
 
 export async function processChunks(
@@ -102,7 +106,9 @@ export async function processChunks(
   extractor: MeetingExtractor,
   signal: AbortSignal,
 ) {
-  const where = { ...scope(execution), state: 'PROCESSING', progress: 10 } as const;
+  const { provider } = extractor;
+  const profile = provider ? openAIProfile : simulation;
+  const where = { ...scope(execution), ...profile, state: 'PROCESSING', progress: 10 } as const;
   const run = await db.extractionRun.findFirst({
     where,
     include: {
@@ -129,12 +135,14 @@ export async function processChunks(
   if (!run) return;
   if (run.transcriptHash !== run.meeting.transcriptHash) throw new Error('Transcript changed');
   // Pending simulations created before M11 had no token ledger or external calls.
-  const legacy = z.strictObject({ maxProviderCalls: z.literal(0) }).safeParse(run.budget).success;
+  const legacy =
+    !provider && z.strictObject({ maxProviderCalls: z.literal(0) }).safeParse(run.budget).success;
   const budget = legacy ? simulatorBudget : extractionBudget.parse(run.budget);
   const { counter } = extractor;
   const segments = run.meeting.segments;
-  const chunks = plan(segments, budget, counter);
+  const chunks = plan(segments, budget, counter, provider);
   const initial: Usage = {
+    model: provider?.model ?? run.model,
     calls: 0,
     retries: 0,
     cacheHits: 0,
@@ -162,7 +170,8 @@ export async function processChunks(
         .safeParse(current.usage).success
         ? initial
         : accounting.parse(current.usage);
-      if (usage.counter !== counter.id) throw new Error('Incompatible token counter');
+      if (usage.counter !== counter.id || (provider && usage.model !== provider.model))
+        throw new Error('Incompatible token counter');
       const value = await operation(tx, usage);
       await tx.extractionRun.update({ where: { id: execution.runId }, data: { usage, budget } });
       return value;
@@ -175,7 +184,8 @@ export async function processChunks(
     const identity = {
       ...key,
       meetingId: run.meetingId,
-      ...simulation,
+      ...profile,
+      model: provider?.model ?? run.model,
       firstSegmentId: chunk.turns[0]!.id,
       lastSegmentId: chunk.turns.at(-1)!.id,
       fingerprint: fingerprint(run, budget, counter, chunk),
@@ -210,8 +220,8 @@ export async function processChunks(
     // A truncated response may contain only a fragment of the generated output.
     const output =
       actual?.outputTokens ??
-      (response.finish === 'stop'
-        ? counter.count(JSON.stringify(response.output) ?? '')
+      (response.finish === 'stop' && response.output !== null
+        ? (response.estimatedOutputTokens ?? counter.count(JSON.stringify(response.output) ?? ''))
         : budget.maxOutputTokensPerCall);
     const exceeded = input > chunk.inputTokens || output > budget.maxOutputTokensPerCall;
     const valid = response.finish === 'stop' && !exceeded && output < budget.maxOutputTokensPerCall;
@@ -229,7 +239,12 @@ export async function processChunks(
       const artifact = {
         ...identity,
         candidates: checked.data,
-        usage: { inputTokens: input, outputTokens: output, estimated: !actual },
+        usage: {
+          inputTokens: input,
+          outputTokens: output,
+          estimated: !actual,
+          cachedInputTokens: actual?.cachedInputTokens ?? 0,
+        },
       };
       await tx.extractionChunk.upsert({
         where: { runId_chunkIndex: key },

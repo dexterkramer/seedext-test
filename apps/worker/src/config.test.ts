@@ -14,7 +14,7 @@ const services = {
   DATABASE_URL: 'postgresql://localhost/test',
   RABBITMQ_URL: 'amqp://localhost',
 };
-const llm = { ...services, EXTRACTOR_MODE: 'llm', LLM_MODEL: 'test-model' };
+const llm = { ...services, EXTRACTOR_MODE: 'llm', LLM_MODEL: 'gpt-4.1-mini' };
 test('simulator defaults do not resolve or retain credentials', () => {
   expect(workerConfig({ ...services, LLM_API_KEY_FILE: 'missing' })).toEqual({
     ...services,
@@ -41,6 +41,11 @@ test('direct and mounted secrets are equivalent', () => {
 test.each([
   { ...services, SIMULATOR_MODE: 'canary' },
   llm,
+  { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: 'unsupported' },
+  { ...llm, LLM_API_KEY: 'canary', LLM_ESCALATION_MODEL: 'bad model' },
+  { ...llm, LLM_API_KEY: 'canary', LLM_PROMPT_CACHE: 'true' },
+  { ...llm, LLM_API_KEY: 'canary', LANGSMITH_TRACING: 'true' },
+  { ...llm, LLM_API_KEY: 'canary', LANGCHAIN_TRACING_V2: 'true' },
   { ...llm, LLM_API_KEY: ' ' },
   { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: '' },
   { ...llm, LLM_API_KEY_FILE: 'missing-canary' },
@@ -59,4 +64,9 @@ test.each([
   const parse = () => workerConfig(env);
   expect(parse).toThrow(/Invalid settings|Cannot read|Conflicting/);
   expect(parse).not.toThrow(/canary/);
+});
+test('worker-only model selection defaults to no cache hint', () => {
+  expect(
+    workerConfig({ ...llm, LLM_API_KEY: 'canary', LLM_ESCALATION_MODEL: 'gpt-4.1' }),
+  ).toMatchObject({ LLM_PROMPT_CACHE: 'off', LLM_ESCALATION_MODEL: 'gpt-4.1' });
 });

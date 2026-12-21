@@ -17,6 +17,13 @@ export const simulation = {
   configVersion: '1',
 } as const;
 
+// The API selects the profile only. The worker pins the actual model in the ledger.
+export const openAIProfile = {
+  model: 'openai',
+  promptVersion: 'extract-1',
+  configVersion: '1',
+} as const;
+
 // Call inside the same transaction that writes the run and request audit.
 export function enqueueExtraction(tx: Prisma.TransactionClient, event: ExtractionRequested) {
   const data = extractionRequested.parse(event);

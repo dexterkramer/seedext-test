@@ -7,6 +7,8 @@ import { privateMeeting, sharedMeeting, runStatus, revision, reviewItem } from '
 import { simulatorBudget, initiationId, type ExtractionRequested } from '@seedext/db';
 import type { MeetingExtractor } from '../src/extraction/pipeline.js';
 import { simulator } from '../src/extraction/simulator.js';
+import { createServer } from '../../api/src/server.js';
+import { apiConfig } from '../../api/src/config.js';
 import { testStack } from '../../../tests/stack.js';
 import { http } from '../../../tests/http.js';
 import { openBroker, publish } from '../src/messaging/broker.js';
@@ -29,7 +31,7 @@ test(
   'authorized HTTP through PostgreSQL, RabbitMQ and Temporal back to HTTP',
   { timeout: 240000 },
   async (t) => {
-    const { db, base, compose, cli } = await testStack(t, 'messaging');
+    const { db, base, compose, cli, url } = await testStack(t, 'messaging');
     cli('migrate');
     cli('import');
     const request = http(base);
@@ -474,6 +476,99 @@ test(
             { ...key, runId, generation: pending.generation },
             'CONFLICT',
           );
+        },
+      );
+      await stop();
+      stop = undefined;
+      const { openAIExtractor } = await import('../src/extraction/provider.js');
+      let attempts = 0;
+      const model = 'gpt-4.1-mini';
+      const adapter = openAIExtractor(
+        { LLM_API_KEY: 'fake', LLM_MODEL: model, LLM_PROMPT_CACHE: 'off' },
+        async (_, init) => {
+          attempts++;
+          const body = JSON.parse(String(init?.body));
+          assert.equal(body.model, model);
+          assert.equal(body.prompt_cache_key, undefined);
+          assert.equal(body.max_tokens, 1024);
+          const facts = { actions: [], decisions: [{ title: 'Synthetic decision', sources: [1] }] };
+          return Response.json({
+            model,
+            choices: [
+              {
+                index: 0,
+                finish_reason: attempts === 1 ? 'length' : 'stop',
+                message: { role: 'assistant', content: JSON.stringify(facts) },
+              },
+            ],
+            usage: {
+              prompt_tokens: 200,
+              completion_tokens: 22,
+              total_tokens: 222,
+              prompt_tokens_details: { cached_tokens: 30 },
+            },
+          });
+        },
+      );
+      stop = await launch('success', adapter);
+      await t.test('a provider worker cannot transmit a pending simulation', async () => {
+        const key = { meetingId: 'm-005' };
+        await request('extraction.request', 'u-105', key);
+        assert.equal(await send(), true);
+        await until(
+          async () =>
+            runStatus.parse(await request('extraction.status', 'u-105', key)).state === 'FAILED',
+        );
+        assert.equal(attempts, 0);
+      });
+      await t.test(
+        'worker uses LangChain through fake HTTP, Temporal retries truncation and persists one validated draft',
+        async () => {
+          const server = await createServer(
+            apiConfig({
+              APP_MODE: 'demo',
+              DATABASE_URL: url,
+              EXTRACTOR_MODE: 'llm',
+              LOG_LEVEL: 'silent',
+            }),
+          );
+          try {
+            const api = http(await server.listen({ host: '127.0.0.1', port: 0 }));
+            const key = { meetingId: 'm-006' };
+            const pending = runStatus.parse(await api('extraction.request', 'u-101', key));
+            assert.equal(pending.state, 'PENDING');
+            assert.equal(await send(), true);
+            await until(
+              async () =>
+                runStatus.parse(await api('extraction.status', 'u-101', key)).state === 'COMPLETED',
+            );
+            const run = await db.extractionRun.findUniqueOrThrow({
+              where: { id: pending.runId },
+              include: { chunks: true },
+            });
+            assert.equal(attempts, 2);
+            assert.partialDeepStrictEqual(run.usage, {
+              model,
+              calls: 2,
+              retries: 1,
+              unsettled: 1,
+              reportedInputTokens: 200,
+              reportedOutputTokens: 22,
+              cachedInputTokens: 30,
+              outputTokens: 1046,
+            });
+            assert.equal(run.chunks.length, 1);
+            assert.equal(run.chunks[0]?.model, model);
+            const view = privateMeeting.parse(await api('meetings.get', 'u-101', key));
+            assert.equal(view.results.length, 1);
+            assert.partialDeepStrictEqual(view.results[0], {
+              title: 'Synthetic decision',
+              sourceSegmentIds: ['s1'],
+              reviewState: 'DRAFT',
+            });
+          } finally {
+            await server.close();
+          }
         },
       );
     } finally {

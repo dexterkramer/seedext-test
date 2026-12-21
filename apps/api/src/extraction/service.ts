@@ -3,6 +3,7 @@ import {
   enqueueExtraction,
   initiationId,
   simulation,
+  openAIProfile,
   simulatorBudget,
   type Database,
 } from '@seedext/db';
@@ -58,13 +59,19 @@ export function requestExtraction(
   viewer: Viewer,
   meetingId: string,
   retry?: RetryInput,
+  mode: 'simulated' | 'llm' = 'simulated',
 ) {
   return db.$transaction(async (tx) => {
     const { transcriptHash } = await requireMeeting(tx, viewer, meetingId, 'extract');
     const organizationId = viewer.organizationId;
     // Serialize creation and explicit retries while keeping broker I/O outside this transaction.
     await tx.$queryRaw`SELECT id FROM "Meeting" WHERE id=${meetingId} AND "organizationId"=${organizationId} FOR UPDATE`;
-    const fingerprint = { meetingId, organizationId, transcriptHash, ...simulation };
+    const fingerprint = {
+      meetingId,
+      organizationId,
+      transcriptHash,
+      ...(mode === 'llm' ? openAIProfile : simulation),
+    };
     const previous = await tx.extractionRun.findFirst({
       where: { ...fingerprint, meeting: meetingWhere(viewer, 'extract', meetingId) },
       orderBy: { createdAt: 'desc' },

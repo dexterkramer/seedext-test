@@ -58,6 +58,7 @@ export async function createServer(config: ApiConfig, logger = createLogger(conf
       allowBatching: false,
       createContext: ({ req }: CreateFastifyContextOptions) => ({
         requestId: req.id,
+        mode: config.EXTRACTOR_MODE ?? 'simulated',
         db,
         resolveViewer: () => resolveViewer(db, req.headers['x-demo-user-id']),
       }),

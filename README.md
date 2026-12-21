@@ -160,7 +160,17 @@ Try these public diagnostics in a browser.
 
 The API limits registered routes to 120 requests per IP per minute by default, in memory per process. No cross-origin access is enabled. The web build accepts only the relative `VITE_API_PATH=/trpc`. Vite proxies this path to the API service in Compose and to `http://127.0.0.1:3000` in host development.
 
-The worker defaults to `EXTRACTOR_MODE=simulated`. The `llm` setting validates `LLM_MODEL` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE` (a runtime-mounted file). No provider calls are implemented. Keep secret files outside the repository.
+### Optional OpenAI adapter
+
+Compose and local processes default to simulation. Run `pnpm test:extraction` with Docker to exercise LangChain and the OpenAI SDK against a fake HTTP transport, including a real Temporal retry and PostgreSQL accounting. No API key or live provider is needed.
+
+Live mode incurs charges and sends compact transcript turns to OpenAI. Use only separately authorized synthetic input in an isolated local stack. Anyone with demo access can switch users and trigger extraction. Keep the demo private. To opt in outside Compose, follow these steps.
+
+1. Set `EXTRACTOR_MODE=llm` in both API and worker processes. This selects the run profile. Mismatched workers fail closed. Keep simulators and live workers on separate databases, queues and Temporal task queues.
+2. In the **worker only**, set `LLM_MODEL=gpt-4.1-mini` and exactly one of `LLM_API_KEY` or `LLM_API_KEY_FILE`. Keep secrets outside the repository. The adapter accepts GPT-4.1 and GPT-4o family identifiers with the local o200k tokenizer. Check model availability before use. `LLM_ESCALATION_MODEL` is optional and unused in this single-model step.
+3. Keep tracing disabled. `LLM_PROMPT_CACHE=off` omits cache hints. Opting in with `on` sends a stable prefix key for GPT-4.1 only. A hint does not guarantee a cache hit or control provider retention.
+
+Each chunk has one structured call per attempt, a seven-second timeout and no SDK retries. Temporal manages retries. The ledger records the selected model, reported input (including any reported cached portion) and output. Missing usage falls back to estimates. When parsing or transport fails before usage reaches the adapter, the full reservation remains charged. Tool schemas are defined but no model tools are enabled. No live quality, latency or savings measurements are claimed.
 
 Compose builds separate targets for init, API, worker and web. Each runs separately as a non-root user with its own environment. The local demo uses Vite preview to serve the compiled web assets. Use production hosting before external deployment.
 

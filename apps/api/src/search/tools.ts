@@ -1,17 +1,14 @@
-import { searchTerm, transcriptSearch, type Viewer } from '@seedext/contracts';
+import {
+  searchTranscriptArgs,
+  getSegmentsArgs,
+  transcriptSearch,
+  type Viewer,
+} from '@seedext/contracts';
 import type { Database } from '@seedext/db';
-import { z } from 'zod';
 import { requireMeeting } from '../authorization/access.js';
 import { meetingWhere } from '../authorization/meeting.js';
 import { SearchService } from './service.js';
 
-const lookup = z.strictObject({ query: searchTerm, limit: z.int().min(1).max(5).default(3) });
-const exact = z.strictObject({
-  ids: z
-    .array(z.string().regex(/^s[1-9]\d{0,6}$/))
-    .min(1)
-    .max(5),
-});
 type Evidence = { id: string; speaker: string; start: number; end: number; excerpt: string };
 
 // One server-bound session. The simulator never calls these tools.
@@ -40,7 +37,7 @@ export function evidenceTools(db: Database, viewer: Viewer, meetingId: string) {
   }
   return {
     searchTranscript(args: unknown) {
-      const params = lookup.parse(args);
+      const params = searchTranscriptArgs.parse(args);
       return execute(async () => {
         const result = await search.transcripts(transcriptSearch.parse({ ...params, meetingId }));
         return result.rows.map(({ id, speaker, start, end, excerpt }) => ({
@@ -53,7 +50,7 @@ export function evidenceTools(db: Database, viewer: Viewer, meetingId: string) {
       });
     },
     getSegments(args: unknown) {
-      const { ids } = exact.parse(args);
+      const { ids } = getSegmentsArgs.parse(args);
       return execute(async () => {
         const rows = await db.transcriptSegment.findMany({
           where: {

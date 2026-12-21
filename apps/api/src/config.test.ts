@@ -28,6 +28,7 @@ test.each([
   { DATABASE_URL: 'invalid-private-value' },
   { DATABASE_URL: 'https://private.invalid/db' },
   { APP_MODE: undefined },
+  { EXTRACTOR_MODE: 'private' },
   { APP_MODE: 'private' },
   { API_PORT: '65536' },
   { API_PORT: '1.2' },

@@ -117,7 +117,7 @@ export function Extraction({ meetingId, empty }: { meetingId: string; empty: boo
           {failed
             ? run.errorCode === 'START_FAILED'
               ? t.extraction.startError
-              : t.extraction.simulationError
+              : t.extraction.failure
             : active
               ? t.extraction.background
               : t.extraction.description}

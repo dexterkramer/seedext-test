@@ -33,7 +33,12 @@ import { colleagues, getMeeting, getTranscript, listMeetings } from './meetings/
 import { z } from 'zod';
 
 const t = initTRPC
-  .context<{ requestId: string; db: Database; resolveViewer: () => Promise<Viewer | null> }>()
+  .context<{
+    requestId: string;
+    mode: 'simulated' | 'llm';
+    db: Database;
+    resolveViewer: () => Promise<Viewer | null>;
+  }>()
   .create({
     isDev: false,
     errorFormatter({ shape, ctx }) {
@@ -82,11 +87,15 @@ export const router = t.router({
     request: protectedProcedure
       .input(meetingInput)
       .output(runStatus)
-      .mutation(({ ctx, input }) => requestExtraction(ctx.db, ctx.viewer, input.meetingId)),
+      .mutation(({ ctx, input }) =>
+        requestExtraction(ctx.db, ctx.viewer, input.meetingId, undefined, ctx.mode),
+      ),
     retry: protectedProcedure
       .input(retryInput)
       .output(runStatus)
-      .mutation(({ ctx, input }) => requestExtraction(ctx.db, ctx.viewer, input.meetingId, input)),
+      .mutation(({ ctx, input }) =>
+        requestExtraction(ctx.db, ctx.viewer, input.meetingId, input, ctx.mode),
+      ),
     status: protectedProcedure
       .input(statusInput)
       .output(runStatus.nullable())
