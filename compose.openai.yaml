@@ -6,7 +6,7 @@ services:
   worker:
     environment:
       EXTRACTOR_MODE: llm
-      LLM_MODEL: gpt-4.1-mini
+      LLM_MODEL: gpt-6-luna
       LLM_PROMPT_CACHE: 'off'
       LLM_API_KEY_FILE: /run/secrets/openai_key
     secrets:

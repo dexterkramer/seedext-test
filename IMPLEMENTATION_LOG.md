@@ -710,3 +710,29 @@ access for drafts. Assignment alone confers no rights.
 - No live model calls. Vite still warns about bundle size. Reviewers resolve
   overlapping suggestions manually. Reload before resubmitting if a save
   response is lost, since each create request produces a separate draft.
+
+## Post-submission — GPT-6 Luna and live benchmark (validated)
+
+- Based on the manual creation branch at 26a7fd0. Added the exact Luna ID,
+  bounded Chat Completions with reasoning disabled and the optional OpenAI
+  Compose default. Standard Compose still uses the simulator. No new packages.
+- The focused Luna test reproduced the unsupported model rejection before
+  implementation. After `pnpm data:inspect` and `pnpm build:packages`,
+  `pnpm exec vitest run apps/worker/src/extraction/provider.test.ts apps/worker/src/config.test.ts`
+  passed 41 tests with fake transport. Built and started the OpenAI override
+  in seedext-luna after stopping seedext-openai without deleting volumes.
+- Live Chrome via Playwright, HTTP, PostgreSQL, RabbitMQ, Temporal and OpenAI
+  on five synthetic meetings. Four direct completions and one manual retry.
+  The initial browser wait on m-004 expired before submission. Checked the DB
+  and increased the local harness wait. Five invalid responses required all
+  five repeat attempts on m-004. No partial publication. Read-only SQL and
+  UI checks confirmed 66 sourced drafts and 62,868 reported tokens.
+  See [benchmark](BENCHMARK.md) for costs and potential over-extraction.
+- I ran verification alongside integration and the API process test hit
+  its eight-second timeout (112/113). Isolated `pnpm verify` passed unchanged
+  with 4 fixture checks, 113 Vitest tests, 1 asset check, types, lint,
+  formatting and 7 builds. Vite still warns about bundle size.
+  `pnpm test:integration` passed 89 Node and 1 React test.
+  `pnpm test:operations` passed 2 tests. A transient Compose orphan warning
+  cleared on teardown. `pnpm test:e2e` passed the Chrome journey.
+  No final failures or skips. Regression suites made no paid calls.

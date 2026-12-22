@@ -87,11 +87,11 @@ The API commits the run and its outbox event together. The starter acknowledges 
 
 During step 3, search as Antoine for a word in the approved title before revocation. Repeat after revocation to confirm it disappears. As Camille Roussel (`u-101`), select transcript search and try `the` or `nous` in the bilingual meeting `m-006`. Search results, highlights and counts respect current access.
 
-Try `SIMULATOR_MODE=fail-first-generation` in the shell before starting Compose, then use a fresh meeting to demonstrate explicit retry. The simulator makes no external model calls. Live quality and cost are unmeasured.
+Try `SIMULATOR_MODE=fail-first-generation` in the shell before starting Compose, then use a fresh meeting to demonstrate explicit retry. The simulator makes no external model calls. See the [five-meeting Luna benchmark](BENCHMARK.md) for measured usage, recovery and limitations.
 
 ## Optional OpenAI extraction
 
-The simulator above remains the default. For live extraction, use Docker Desktop with Linux containers and current Docker Compose. Both launchers use the same [Compose override](compose.openai.yaml) and default to `gpt-4.1-mini` without a second model. Run commands from the repository root.
+The simulator above remains the default. For live extraction, use Docker Desktop with Linux containers and current Docker Compose. Both launchers use the same [Compose override](compose.openai.yaml) and default to `gpt-6-luna` without a second model. Run commands from the repository root.
 
 **Before starting**, use a dedicated [OpenAI project key](https://platform.openai.com/api-keys) with permission to write Chat Completions, access to the selected model and an available [API balance](https://platform.openai.com/settings/organization/billing/overview). Live extraction sends compact transcript turns to OpenAI and can incur charges, including retries. Anyone with access to this local demo can switch identities and request extraction. Use only authorized synthetic data on a trusted machine.
 

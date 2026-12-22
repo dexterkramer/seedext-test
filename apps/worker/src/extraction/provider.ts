@@ -78,6 +78,7 @@ type Settings = Pick<
 export function openAIExtractor(config: Settings, transport?: typeof fetch) {
   const model = config.LLM_MODEL;
   if (!supportedModel.test(model)) throw new Error('Unsupported model');
+  const luna = model === 'gpt-6-luna';
   const capabilities = {
     structuredOutput: true,
     promptCacheKey: model.startsWith('gpt-4.1'),
@@ -98,7 +99,7 @@ export function openAIExtractor(config: Settings, transport?: typeof fetch) {
       const chat = new ChatOpenAI({
         model,
         apiKey: config.LLM_API_KEY,
-        temperature: 0,
+        ...(luna ? { reasoning: { effort: 'none' as const } } : { temperature: 0 }),
         maxTokens: maxOutputTokens,
         maxRetries: 0,
         timeout,

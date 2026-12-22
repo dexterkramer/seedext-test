@@ -43,6 +43,7 @@ test.each([
   { ...services, SIMULATOR_MODE: 'canary' },
   { ...services, LANGSMITH_TRACING: 'true' },
   llm,
+  { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: 'gpt-6-luna-unknown' },
   { ...llm, LLM_API_KEY: 'canary', LLM_MODEL: 'unsupported' },
   { ...llm, LLM_API_KEY: 'canary', LLM_ESCALATION_MODEL: 'bad model' },
   { ...llm, LLM_API_KEY: 'canary', LLM_PROMPT_CACHE: 'true' },

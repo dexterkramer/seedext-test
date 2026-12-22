@@ -555,4 +555,4 @@ Run `docker compose up --build` without an environment file or provider credenti
 - `AI_USAGE.md` (≤ half page): actual tools, delegation, versioned guardrails, verification and one real detected agent error with evidence. Never invent a mistake for the brief.
 - `NEXT.md` (≤ half page or code): highest-value next increment, grounded in observed limitations, not a feature wishlist.
 
-The live adapter has been exercised against a real quota rejection. Successful live extraction quality, latency and cost remain unmeasured. CI uses synthetic HTTP responses for model calls.
+The optional OpenAI override selects `gpt-6-luna` via Chat Completions with `reasoning_effort=none`, a completion token cap and no temperature override. The o200k estimate is for planning. Provider counts include any automatic cache reads even without an explicit cache key. The [live benchmark](BENCHMARK.md) records usage, latency and a manual recovery after validation failures. CI uses synthetic HTTP responses for model calls.

@@ -222,3 +222,28 @@ test('aborts stalled provider transport within the Activity deadline', async () 
   await expect(extractor.extract(request)).rejects.toThrow(/^PROVIDER_FAILED$/);
   expect(transport).toHaveBeenCalledTimes(1);
 }, 12000);
+
+test('Luna uses bounded Chat Completions without sampling overrides, tools or hidden reasoning', async () => {
+  let body: Record<string, unknown> = {};
+  const extractor = openAIExtractor({ ...config, LLM_MODEL: 'gpt-6-luna' }, async (url, init) => {
+    expect(String(url)).toBe('https://api.openai.com/v1/chat/completions');
+    body = JSON.parse(String(init?.body));
+    return completion();
+  });
+  const result = await extractor.extract(request);
+  expect(body).toMatchObject({
+    model: 'gpt-6-luna',
+    max_completion_tokens: 128,
+    reasoning_effort: 'none',
+    store: false,
+    response_format: { type: 'json_schema', json_schema: { strict: true } },
+  });
+  for (const key of ['temperature', 'max_tokens', 'tools', 'prompt_cache_key'])
+    expect(body[key]).toBeUndefined();
+  expect(result).toMatchObject({
+    finish: 'stop',
+    output,
+    usage: { inputTokens: 120, outputTokens: 40, cachedInputTokens: 64 },
+  });
+  expect(extractor.counter.id).not.toEqual(openAIExtractor(config).counter.id);
+});

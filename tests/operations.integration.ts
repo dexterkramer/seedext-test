@@ -243,7 +243,7 @@ test(
         const check = `
         import { workerConfig } from './apps/worker/dist/config.js';
         const c = workerConfig(process.env);
-        if (c.EXTRACTOR_MODE !== 'llm' || c.LLM_MODEL !== 'gpt-4.1-mini' ||
+        if (c.EXTRACTOR_MODE !== 'llm' || c.LLM_MODEL !== 'gpt-6-luna' ||
             !c.LLM_API_KEY.startsWith('private-canary-') ||
             process.env.SEEDEXT_OPENAI_KEY || process.env.LLM_API_KEY) process.exit(1);
         console.log('mounted');

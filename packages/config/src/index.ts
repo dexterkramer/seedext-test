@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
-export const supportedModel = /^gpt-(4\.1(-mini|-nano)?|4o(-mini)?)(-\d{4}-\d{2}-\d{2})?$/;
+export const supportedModel =
+  /^gpt-(?:6-luna|(4\.1(-mini|-nano)?|4o(-mini)?)(-\d{4}-\d{2}-\d{2})?)$/;
 export type Env = Readonly<Record<string, string | undefined>>;
 export const databaseUrl = z.url({ protocol: /^postgres(ql)?$/ }).pipe(
   z.string().refine((value) => {
