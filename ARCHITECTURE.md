@@ -345,6 +345,17 @@ interface ExtractionBudget {
 
 The worker reserves input and maximum output under a run lock, releases it before calling the model and settles usage afterwards. Reservations survive worker crashes, automatic attempts and manual retries. Neither tokens nor cost can be inferred reliably from incomplete provider responses.
 
+### D01 — Standalone deadline resolution
+
+The [worker resolver](apps/worker/src/extraction/temporal-expression/resolver.ts) implements `date-rules-1` for one isolated French or English expression. Its inputs are the phrase, an offset-bearing meeting start and an optional IANA zone. An explicit zone determines the local meeting day. Otherwise callers must supply the original timestamp with its local offset. PostgreSQL's UTC instant alone cannot recover the original meeting day. Calendar arithmetic uses day labels, independently of server time, viewer locale and DST changes.
+
+- Exact calendar dates are `EXPLICIT`. Unambiguous relative phrases produce `RESOLVED` proposals. Day and week offsets count calendar days. “Within” uses the upper bound. Month shifts with no corresponding day stay unresolved.
+- A bare weekday means its next occurrence, with today and next week offered if it is already that day. “Next Friday” and “vendredi prochain” conservatively offer the next two occurrences. A matching day number in the current or following month can disambiguate. A weekday conflicting with a named date offers the stated date and the nearest matching weekday. Slash dates with two valid interpretations are also `AMBIGUOUS`.
+- Named dates without a year use the next matching month/day from the meeting date. Whole months and Monday–Sunday weeks produce inclusive `INTERVAL` bounds. Early, mid and late month remain `IMPRECISE` without an invented day.
+- An absent phrase gives `NONE`. Unsupported expressions, business days, missing external events and invalid anchors give `UNRESOLVED`. Input is limited to 160 characters and offsets to one to three digits or the supported small number words.
+
+D01 runs independently. No production extractor calls this module yet. D02 must supply verified evidence and a trustworthy calendar anchor before persistence. Current OpenAI and simulator behavior is unchanged.
+
 ### Prompt caching and model routing (provider-dependent)
 
 - Before each OpenAI call the worker finds literal calendar dates in the supplied turns. If none exist, the strict output schema permits only null for `dueDate`. Otherwise it permits null or a YYYY-MM-DD string. Both variants enter the fingerprint and the larger schema determines the token reservation. The adapter clears malformed dates and dates absent from the action's cited turns, counting each reason without storing the rejected value. Missing required fields and invalid evidence still fail validation. Cached artifacts and manual edits keep their strict validators.

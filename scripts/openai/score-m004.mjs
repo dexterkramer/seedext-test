@@ -1,6 +1,9 @@
 // Read-only evidence evaluation of a completed run, independent of later human edits.
 import { execFileSync } from 'node:child_process';
+import console from 'node:console';
 import { readFileSync } from 'node:fs';
+import process from 'node:process';
+import { URL } from 'node:url';
 
 const reference = JSON.parse(
   readFileSync(new URL('./m004.reference.json', import.meta.url), 'utf8'),

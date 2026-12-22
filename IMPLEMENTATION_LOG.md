@@ -802,3 +802,25 @@ access for drafts. Assignment alone confers no rights.
   Restored seedext-luna and stopped comparison projects.
 - No automated tests or regression suites executed at the user's request.
   The live measurement does not establish a regression pass.
+
+## D01 — French and English deadline resolution (validated)
+
+- Added the standalone date-rules-1 worker module on codex/d01-relative-deadlines
+  from 25c398a. Intl determines the meeting-local day. Calendar arithmetic
+  uses UTC day labels and preserves uncertainty, intervals and contradictions.
+  No new dependency, provider call, database change or production wiring.
+- pnpm data:inspect passed. pnpm exec vitest run apps/worker/src/extraction/temporal-expression
+  passed 47 tests, including all 15 m-004 action annotations. Repeated with
+  TZ=Pacific/Auckland and TZ=America/Los_Angeles, 47/47 each. The compiled
+  Node 24 worker also resolved the numbered Friday to 2026-10-16.
+- Initial pnpm verify found three no-undef errors in my prior m-004 scorer.
+  Added explicit Node imports without changing scoring. With VITEST_MAX_WORKERS=2,
+  pnpm verify passed type checks, lint, formatting, 4 fixture checks, 167 Vitest
+  tests, 1 web asset check and 7 builds. pnpm test:integration passed 89 Node
+  and 1 React test using HTTP, PostgreSQL, RabbitMQ and Temporal. Model calls
+  were simulated. pnpm test:operations passed 2 with Prometheus and Grafana.
+  pnpm test:e2e passed 1 Chrome journey. No final failures or skips.
+- Vite still warns about bundle size. No test containers or volumes remained
+  after a temporary Compose orphan warning. The bounded grammar expects an
+  isolated phrase. D02 needs the original offset or an explicit meeting zone.
+  Business calendars, human confirmation and extraction integration remain out of scope.
