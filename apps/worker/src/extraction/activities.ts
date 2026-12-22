@@ -172,6 +172,7 @@ export function extractionActivities(
         },
         context.cancellationSignal,
         telemetry?.metrics,
+        telemetry?.logger,
       );
     }),
     consolidateResults: activity(db, telemetry, async (execution) => {

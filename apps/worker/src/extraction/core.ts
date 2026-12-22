@@ -155,6 +155,44 @@ export const compact = z.strictObject({
   ),
   decisions: z.array(z.strictObject(fact)),
 });
+// Only fixed codes may cross the diagnostics boundary. Never persist Zod issues or values.
+export const rejectionCode = z.enum([
+  'INVALID_JSON',
+  'INVALID_SCHEMA',
+  'EMPTY_TITLE',
+  'INVALID_ASSIGNEE_FORMAT',
+  'INVALID_DATE_FORMAT',
+  'MISSING_SOURCES',
+  'INVALID_SOURCE_FORMAT',
+  'UNKNOWN_SOURCE',
+  'UNSUPPORTED_SPEAKER',
+  'UNSUPPORTED_DATE',
+  'RESOLUTION_FAILED',
+]);
+export type RejectionCode = z.infer<typeof rejectionCode>;
+
+export function schemaRejection(error: z.ZodError): RejectionCode {
+  const first = error.issues[0];
+  switch (first?.path[2]) {
+    case 'sources':
+      return first.path.length === 3 && first.code === 'too_small'
+        ? 'MISSING_SOURCES'
+        : 'INVALID_SOURCE_FORMAT';
+    case 'assignee':
+      return 'INVALID_ASSIGNEE_FORMAT';
+    case 'dueDate':
+      return 'INVALID_DATE_FORMAT';
+    case 'title':
+      if (first.code === 'too_small') return 'EMPTY_TITLE';
+  }
+  return 'INVALID_SCHEMA';
+}
+export class EvidenceError extends Error {
+  constructor(readonly code: 'UNKNOWN_SOURCE' | 'UNSUPPORTED_SPEAKER' | 'UNSUPPORTED_DATE') {
+    super(code);
+  }
+}
+
 export type Compact = z.infer<typeof compact>;
 
 export const candidates = z.array(
@@ -181,14 +219,14 @@ export function resolve(chunk: Chunk, result: Compact): Candidate[] {
   return [...actions, ...decisions].map((item) => {
     const cited = [...new Set(item.sources)].map((source) => {
       const turn = byId.get(source);
-      if (!turn) throw new Error('Unknown source');
+      if (!turn) throw new EvidenceError('UNKNOWN_SOURCE');
       return turn;
     });
     const owner = cited.find((t) => t.speakerId === item.assignee);
-    if (item.assignee && !owner) throw new Error('Unsupported speaker');
+    if (item.assignee && !owner) throw new EvidenceError('UNSUPPORTED_SPEAKER');
     const { dueDate } = item;
     if (dueDate && !cited.some((t) => t.text.includes(dueDate)))
-      throw new Error('Unsupported date');
+      throw new EvidenceError('UNSUPPORTED_DATE');
     return {
       kind: item.kind,
       title: item.title,

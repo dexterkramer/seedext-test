@@ -105,8 +105,12 @@ test('rejects fabricated source, unsupported assignee or date, verbose fields an
     expect(compact.safeParse({ ...valid, actions: [{ ...action, ...invalid }] }).success).toBe(
       false,
     );
-  for (const invalid of [{ sources: [999] }, { assignee: 'S999' }, { dueDate: '2026-03-01' }])
-    expect(() => resolve(c, { ...valid, actions: [{ ...action, ...invalid }] })).toThrow();
+  for (const [invalid, code] of [
+    [{ sources: [999] as number[] }, 'UNKNOWN_SOURCE'],
+    [{ assignee: 'S999' }, 'UNSUPPORTED_SPEAKER'],
+    [{ dueDate: '2026-03-01' }, 'UNSUPPORTED_DATE'],
+  ] as const)
+    expect(() => resolve(c, { ...valid, actions: [{ ...action, ...invalid }] })).toThrow(code);
   expect(compact.safeParse({ actions: [] }).success).toBe(false);
 });
 

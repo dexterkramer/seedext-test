@@ -20,6 +20,12 @@ export class Metrics {
     labelNames: ['outcome'] as const,
     registers: [this.registry],
   });
+  readonly validationFailures = new Counter({
+    name: 'seedext_extraction_validation_failures_total',
+    help: 'Complete extraction responses rejected by first validation error',
+    labelNames: ['code'] as const,
+    registers: [this.registry],
+  });
   readonly retries = new Counter({
     name: 'seedext_activity_retries_total',
     help: 'Activity attempts after the first',

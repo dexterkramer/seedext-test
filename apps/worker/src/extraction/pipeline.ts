@@ -1,4 +1,4 @@
-import type { Metrics } from '@seedext/observability';
+import type { Metrics, createLogger } from '@seedext/observability';
 import { orchestrate } from './semantic.js';
 import { conflictContext } from './retrieval.js';
 import { z } from 'zod';
@@ -15,6 +15,10 @@ import {
   type Prisma,
 } from '@seedext/db';
 import {
+  EvidenceError,
+  rejectionCode,
+  schemaRejection,
+  type RejectionCode,
   BudgetExhausted,
   ProviderQuotaExhausted,
   compact,
@@ -48,6 +52,7 @@ export interface MeetingExtractor {
     signal: AbortSignal;
   }) => Promise<{
     output: unknown;
+    rejection?: RejectionCode;
     finish: 'stop' | 'length';
     estimatedOutputTokens?: number;
     usage?: z.infer<typeof reported>;
@@ -68,6 +73,7 @@ const accounting = z.strictObject({
         cachedInputTokens: count.optional(),
         estimated: z.boolean().optional(),
         elapsedMs: count.optional(),
+        rejection: rejectionCode.optional(),
         status: z.enum(['reserved', 'valid', 'incomplete', 'invalid']),
       }),
     )
@@ -112,11 +118,11 @@ function reserve(u: Usage, b: ExtractionBudget, index: string, input: number) {
 
 function validate(chunk: Chunk, value: unknown) {
   const parsed = compact.safeParse(value);
-  if (!parsed.success) return null;
+  if (!parsed.success) return schemaRejection(parsed.error);
   try {
     return { data: parsed.data, resolved: resolve(chunk, parsed.data) };
-  } catch {
-    return null;
+  } catch (error) {
+    return error instanceof EvidenceError ? error.code : 'RESOLUTION_FAILED';
   }
 }
 
@@ -133,6 +139,7 @@ export async function processChunks(
   extractor: MeetingExtractor,
   signal: AbortSignal,
   metrics?: Metrics,
+  logger?: ReturnType<typeof createLogger>,
 ) {
   const { provider } = extractor;
   const profile = provider ? openAIProfile : simulation;
@@ -256,7 +263,7 @@ export async function processChunks(
           select: { candidates: true },
         });
         const cached = saved && validate(chunk, saved.candidates);
-        if (cached) {
+        if (cached && typeof cached !== 'string') {
           usage.cacheHits++;
           return { items: cached.resolved };
         }
@@ -315,7 +322,9 @@ export async function processChunks(
     const exceeded = input > chunk.inputTokens || output > budget.maxOutputTokensPerCall;
     const complete =
       response.finish === 'stop' && !exceeded && output < budget.maxOutputTokensPerCall;
-    const checked = complete ? validate(chunk, response.output) : null;
+    const result = complete ? (response.rejection ?? validate(chunk, response.output)) : null;
+    const rejection = typeof result === 'string' ? rejectionCode.parse(result) : undefined;
+    const checked = typeof result === 'string' ? null : result;
     const tokenUsage = {
       inputTokens: input,
       outputTokens: output,
@@ -332,6 +341,7 @@ export async function processChunks(
       usage.inputTokens += input - chunk.inputTokens;
       usage.outputTokens += output - budget.maxOutputTokensPerCall;
       Object.assign(usage.history[ticket.slot]!, tokenUsage, {
+        ...(rejection && { rejection }),
         elapsedMs: Math.round(performance.now() - started),
         status: checked ? 'valid' : complete ? 'invalid' : 'incomplete',
       });
@@ -349,6 +359,17 @@ export async function processChunks(
         ).length >= 2
       );
     });
+    if (rejection) {
+      metrics?.validationFailures.inc({ code: rejection });
+      logger?.warn({
+        event: 'extraction.validation_failed',
+        workflowId: initiationId(execution),
+        chunkIndex: chunk.index,
+        call: ticket.slot + 1,
+        operation: reason,
+        code: rejection,
+      });
+    }
     metrics?.duration.observe(
       {
         layer: provider ? 'model' : 'simulator',

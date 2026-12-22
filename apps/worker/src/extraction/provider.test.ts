@@ -151,6 +151,7 @@ test('rejects schema violations while retaining reported usage', async () => {
   );
   expect(await extractor.extract(request)).toMatchObject({
     output: null,
+    rejection: 'INVALID_SCHEMA',
     usage: { outputTokens: 40 },
   });
 });
@@ -246,4 +247,29 @@ test('Luna uses bounded Chat Completions without sampling overrides, tools or hi
     usage: { inputTokens: 120, outputTokens: 40, cachedInputTokens: 64 },
   });
   expect(extractor.counter.id).not.toEqual(openAIExtractor(config).counter.id);
+});
+
+test.each([
+  [
+    JSON.stringify({ ...output, actions: [{ ...output.actions[0], sources: [0] }] }),
+    'INVALID_SOURCE_FORMAT',
+  ],
+  [
+    JSON.stringify({ ...output, actions: [{ ...output.actions[0], sources: [] }] }),
+    'MISSING_SOURCES',
+  ],
+  [
+    JSON.stringify({ ...output, actions: [{ ...output.actions[0], assignee: 'private-canary' }] }),
+    'INVALID_ASSIGNEE_FORMAT',
+  ],
+  [
+    JSON.stringify({ ...output, actions: [{ ...output.actions[0], dueDate: 'tomorrow' }] }),
+    'INVALID_DATE_FORMAT',
+  ],
+  [JSON.stringify({ ...output, actions: [{ ...output.actions[0], title: ' ' }] }), 'EMPTY_TITLE'],
+])('returns safe diagnostic %#', async (content, rejection) => {
+  const extractor = openAIExtractor(config, async () => completion(content));
+  const response = await extractor.extract(request);
+  expect(response).toMatchObject({ output: null, finish: 'stop', rejection });
+  expect(JSON.stringify(response)).not.toContain('private-canary');
 });

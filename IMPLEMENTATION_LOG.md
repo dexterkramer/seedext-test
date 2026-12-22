@@ -736,3 +736,29 @@ access for drafts. Assignment alone confers no rights.
   `pnpm test:operations` passed 2 tests. A transient Compose orphan warning
   cleared on teardown. `pnpm test:e2e` passed the Chrome journey.
   No final failures or skips. Regression suites made no paid calls.
+
+## Post-submission — Validation diagnostics and m-004 rerun (validated)
+
+- Persist the first safe rejection code per complete invalid call in the
+  existing JSON ledger, log it after commit and count it by code in Prometheus.
+  Updated the SQL report and runbook. No change to model, prompt, schema,
+  acceptance, retries or budgets. Old rows remain readable without a code.
+- New diagnostic tests initially failed. I had expected malformed JSON to reach
+  the adapter, but the SDK can fail earlier. Kept the existing sanitized SDK
+  failure test and tested schema violations separately. All 20 provider tests
+  passed. Diff review caught missing metric and log emission in my first edit.
+  Rebuilt and verified the compiled worker before the paid run.
+- In a fresh seedext-luna-diag Compose project, Playwright through real HTTP,
+  PostgreSQL, RabbitMQ, Temporal and OpenAI completed m-004 in 20.827 s.
+  Five calls, 34,804 reported tokens, one automatic retry. Pino, the worker
+  metrics endpoint and scripts/openai/m004.sql agreed on INVALID_DATE_FORMAT
+  in block 1. No retrospective diagnosis of the original five failures.
+  See [benchmark](BENCHMARK.md). Stopped diagnostics and restored seedext-luna.
+- Fixed a readonly array type error in a new test. Two verification runs hit
+  the unchanged API subprocess timeout (117/118). With VITEST_MAX_WORKERS=2,
+  pnpm verify passed 118 Vitest, 4 dataset and 1 asset check, types, lint,
+  formatting and 7 builds. pnpm test:integration passed 89 Node and 1 React
+  test, including real DB persistence and diagnostic privacy with fake model
+  responses. pnpm test:operations passed 2 and pnpm test:e2e passed 1 Chrome
+  journey. No final failures or skips. Vite bundle warning remains. No test
+  containers or volumes remained after the transient Compose orphan warning.

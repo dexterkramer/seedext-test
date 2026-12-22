@@ -21,7 +21,8 @@ WHERE o."sourceSystem" = 'seedext' AND o."externalId" = 'org-tilleul'
   AND m."sourceSystem" = 'seedext' AND m."externalId" = 'm-004' ORDER BY r."createdAt" DESC;
 \x off
 SELECT r.id, h.n AS call, h.item->>'model' AS model, h.item->>'reason' AS reason,
-       h.item->>'status' AS status, h.item->>'estimated' AS estimated,
+       (h.item->>'index')::int + 1 AS block, h.item->>'status' AS status,
+       h.item->>'rejection' AS rejection, h.item->>'estimated' AS estimated,
        h.item->>'inputTokens' AS input, h.item->>'cachedInputTokens' AS cached,
        h.item->>'outputTokens' AS output, h.item->>'elapsedMs' AS ms
 FROM "ExtractionRun" r CROSS JOIN LATERAL

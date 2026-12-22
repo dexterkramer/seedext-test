@@ -7,7 +7,7 @@ import stable from 'fast-json-stable-stringify';
 import { z } from 'zod';
 import { getSegmentsArgs, searchTranscriptArgs } from '@seedext/contracts';
 import { openAIProfile } from '@seedext/db';
-import { compact, ProviderQuotaExhausted } from './core.js';
+import { schemaRejection, compact, ProviderQuotaExhausted } from './core.js';
 import type { MeetingExtractor } from './pipeline.js';
 import { supportedModel, type workerConfig } from '../config.js';
 
@@ -137,13 +137,18 @@ export function openAIExtractor(config: Settings, transport?: typeof fetch) {
         !message.tool_calls?.length;
       if (!stopped) return { output: null, finish: 'length', usage };
       let parsed: unknown;
+      let malformed = typeof message.content !== 'string';
       try {
         if (typeof message.content === 'string') parsed = JSON.parse(message.content);
       } catch {
-        parsed = null;
+        malformed = true;
       }
+      const result = compact.safeParse(parsed);
       return {
-        output: compact.safeParse(parsed).data ?? null,
+        output: result.data ?? null,
+        ...(!result.success && {
+          rejection: malformed ? ('INVALID_JSON' as const) : schemaRejection(result.error),
+        }),
         finish: 'stop',
         usage,
         estimatedOutputTokens:

@@ -1,5 +1,5 @@
 import { fixtureIds } from '../../../tests/fixture-ids.js';
-import { Metrics } from '@seedext/observability';
+import { createLogger, Metrics } from '@seedext/observability';
 import { collectJobs } from '../src/operations.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -23,6 +23,12 @@ const conflict = (title = 'le') =>
 test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', async (t) => {
   const { compose, db, cli } = await testStack(t);
   const metrics = new Metrics();
+  let logs = '';
+  const logger = createLogger('warn', {
+    write: (line) => {
+      logs += line;
+    },
+  });
   cli('migrate');
   cli('import');
   const uuid = fixtureIds(compose);
@@ -78,7 +84,7 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       calls,
       scope,
       id,
-      run: () => processChunks(db, execution, model, AbortSignal.timeout(12000), metrics),
+      run: () => processChunks(db, execution, model, AbortSignal.timeout(12000), metrics, logger),
       read: () => db.extractionRun.findUniqueOrThrow({ where: { id }, include: { chunks: true } }),
     };
   }
@@ -191,9 +197,14 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
   await t.test(
     'only repeated invalid output escalates, then exact repair is reusable',
     async () => {
+      logs = '';
+      let attempt = 0;
       const s = await scenario(
         uuid('m-010'),
-        () => ({}),
+        () =>
+          ++attempt === 1
+            ? { privateField: 'canary-input' }
+            : facts(action('canary-input', 'S999')),
         () => facts(action('reviewed', null)),
       );
       await assert.rejects(s.run(), /invalid extraction/);
@@ -202,6 +213,33 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
       const state = await s.read();
       assert.deepEqual(s.calls, ['gpt-4.1-mini', 'gpt-4.1-mini', 'gpt-4.1']);
       assert.equal(state.chunks[0]?.model, 'gpt-4.1');
+      assert.partialDeepStrictEqual(state.usage, {
+        history: [
+          { status: 'invalid', rejection: 'INVALID_SCHEMA' },
+          { status: 'invalid', rejection: 'UNSUPPORTED_SPEAKER' },
+          { status: 'valid' },
+        ],
+      });
+      const events = logs
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      assert.deepEqual(
+        events.map((e) => [e.event, e.call, e.code]),
+        [
+          ['extraction.validation_failed', 1, 'INVALID_SCHEMA'],
+          ['extraction.validation_failed', 2, 'UNSUPPORTED_SPEAKER'],
+        ],
+      );
+      const scrape = await metrics.registry.metrics();
+      assert.match(
+        scrape,
+        /seedext_extraction_validation_failures_total\{code="UNSUPPORTED_SPEAKER"\} 1/,
+      );
+      assert.doesNotMatch(
+        logs + JSON.stringify(state.usage) + scrape,
+        /canary-input|privateField|S999/,
+      );
       assert.partialDeepStrictEqual(state.usage, { calls: 3, escalations: 1, unsettled: 0 });
       await db.extractionRun.update({ where: { id: s.id }, data: { progress: 10 } });
       await s.run();
