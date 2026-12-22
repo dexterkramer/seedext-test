@@ -762,3 +762,25 @@ access for drafts. Assignment alone confers no rights.
   responses. pnpm test:operations passed 2 and pnpm test:e2e passed 1 Chrome
   journey. No final failures or skips. Vite bundle warning remains. No test
   containers or volumes remained after the transient Compose orphan warning.
+
+## Post-submission — Evidence-bound deadlines (validated)
+
+- Versioned OpenAI as extract-3 / compact-v2. Require null in blocks without
+  literal ISO dates. Clear malformed or uncited deadlines on otherwise valid
+  actions before strict validation. Record only counts in the ledger, worker
+  logs and Prometheus. No change to source, speaker, simulator or edit rules.
+- The focused provider test first reproduced rejection of a whole block.
+  Prettier caught a broken string and duplicate code in my scripted schema edit.
+  Corrected both. pnpm build:packages and the provider suite passed 22 tests.
+- One paid Chrome run in seedext-luna-dates used real HTTP, PostgreSQL,
+  RabbitMQ, Temporal and GPT-6 Luna. All 4 calls valid, 27,403 tokens,
+  14.250 s, 14 actions and 14 decisions. SQL, logs and metrics showed no
+  date removals. Tested removal separately with fake responses. Compared all
+  three runs in [BENCHMARK.md](BENCHMARK.md). Two likely missed commitments
+  require review. Chunk boundaries changed and one run cannot establish recall.
+  Restored seedext-luna with its six completed runs. Comparison projects stopped.
+- VITEST_MAX_WORKERS=2 pnpm verify passed 120 Vitest tests, 4 fixture checks,
+  1 web asset check, types, lint, formatting and all 7 builds. pnpm test:integration
+  passed 89 Node and 1 React test. pnpm test:operations passed 2 and pnpm test:e2e
+  passed 1 Chrome journey. No final failures or skips. Vite bundle warning
+  persists. No regression containers or volumes remained after the Compose warning.

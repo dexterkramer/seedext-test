@@ -263,7 +263,7 @@ test.each([
     'INVALID_ASSIGNEE_FORMAT',
   ],
   [
-    JSON.stringify({ ...output, actions: [{ ...output.actions[0], dueDate: 'tomorrow' }] }),
+    JSON.stringify({ ...output, actions: [{ ...output.actions[0], dueDate: undefined }] }),
     'INVALID_DATE_FORMAT',
   ],
   [JSON.stringify({ ...output, actions: [{ ...output.actions[0], title: ' ' }] }), 'EMPTY_TITLE'],
@@ -272,4 +272,74 @@ test.each([
   const response = await extractor.extract(request);
   expect(response).toMatchObject({ output: null, finish: 'stop', rejection });
   expect(JSON.stringify(response)).not.toContain('private-canary');
+});
+
+test('date contract follows the supplied turns and drops only unjustified deadlines', async () => {
+  const formats: unknown[] = [];
+  const dated: Line[] = [
+    [1, 'S1', 'By 2028-02-29.'],
+    [2, 'S1', 'Tomorrow.'],
+  ];
+  const deadlines = ['2028-02-29', '2028-02-29', 'private-canary', '2027-02-29', null];
+  const extractor = openAIExtractor(config, async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    formats.push(
+      body.response_format.json_schema.schema.properties.actions.items.properties.dueDate,
+    );
+    return completion(
+      JSON.stringify({
+        actions: deadlines.map((dueDate, i) => ({
+          ...output.actions[0],
+          sources: [i === 1 ? 2 : 1],
+          dueDate,
+        })),
+        decisions: [],
+      }),
+    );
+  });
+  const first = await extractor.extract({
+    ...request,
+    lines: dated,
+    input: promptPrefix + JSON.stringify(dated),
+  });
+  expect(first).toMatchObject({ droppedDates: { invalid: 2, unsupported: 1 } });
+  expect(compact.parse(first.output).actions.map((a) => a.dueDate)).toEqual([
+    '2028-02-29',
+    null,
+    null,
+    null,
+    null,
+  ]);
+  expect(JSON.stringify(first)).not.toContain('private-canary');
+  const noDates: Line[] = [
+    [1, 'S1', '2027-02-29 or 12028-02-290'],
+    [2, 'S1', 'Tomorrow.'],
+  ];
+  const second = await extractor.extract({
+    ...request,
+    lines: noDates,
+    input: promptPrefix + JSON.stringify(noDates),
+  });
+  expect(second).toMatchObject({ droppedDates: { invalid: 2, unsupported: 2 } });
+  expect(formats[0]).toMatchObject({
+    type: ['string', 'null'],
+    pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
+  });
+  expect(formats[1]).toMatchObject({ enum: [null] });
+  expect(promptPrefix).toContain('extract-3');
+  expect(promptPrefix).toContain('YYYY-MM-DD');
+});
+
+test('date recovery cannot bypass missing fields or invalid evidence', async () => {
+  const action = output.actions[0]!;
+  for (const delta of [
+    { dueDate: undefined },
+    { dueDate: 'tomorrow', sources: [] },
+    { dueDate: 'tomorrow', assignee: 'private-canary' },
+  ]) {
+    const extractor = openAIExtractor(config, async () =>
+      completion(JSON.stringify({ ...output, actions: [{ ...action, ...delta }] })),
+    );
+    expect((await extractor.extract(request)).output).toBeNull();
+  }
 });

@@ -33,6 +33,7 @@ import {
 } from './core.js';
 
 const count = z.int().nonnegative();
+const droppedDates = z.strictObject({ invalid: count, unsupported: count });
 const reported = z
   .strictObject({
     inputTokens: count,
@@ -53,6 +54,7 @@ export interface MeetingExtractor {
   }) => Promise<{
     output: unknown;
     rejection?: RejectionCode;
+    droppedDates?: z.infer<typeof droppedDates>;
     finish: 'stop' | 'length';
     estimatedOutputTokens?: number;
     usage?: z.infer<typeof reported>;
@@ -74,6 +76,7 @@ const accounting = z.strictObject({
         estimated: z.boolean().optional(),
         elapsedMs: count.optional(),
         rejection: rejectionCode.optional(),
+        droppedDates: droppedDates.optional(),
         status: z.enum(['reserved', 'valid', 'incomplete', 'invalid']),
       }),
     )
@@ -325,6 +328,8 @@ export async function processChunks(
     const result = complete ? (response.rejection ?? validate(chunk, response.output)) : null;
     const rejection = typeof result === 'string' ? rejectionCode.parse(result) : undefined;
     const checked = typeof result === 'string' ? null : result;
+    const discarded =
+      checked && response.droppedDates ? droppedDates.parse(response.droppedDates) : undefined;
     const tokenUsage = {
       inputTokens: input,
       outputTokens: output,
@@ -342,6 +347,7 @@ export async function processChunks(
       usage.outputTokens += output - budget.maxOutputTokensPerCall;
       Object.assign(usage.history[ticket.slot]!, tokenUsage, {
         ...(rejection && { rejection }),
+        ...(discarded && { droppedDates: discarded }),
         elapsedMs: Math.round(performance.now() - started),
         status: checked ? 'valid' : complete ? 'invalid' : 'incomplete',
       });
@@ -359,6 +365,18 @@ export async function processChunks(
         ).length >= 2
       );
     });
+    if (discarded) {
+      for (const reason of ['invalid', 'unsupported'] as const) {
+        if (discarded[reason]) metrics?.droppedDates.inc({ reason }, discarded[reason]);
+      }
+      logger?.warn({
+        event: 'extraction.dates_dropped',
+        workflowId: initiationId(execution),
+        chunkIndex: chunk.index,
+        call: ticket.slot + 1,
+        ...discarded,
+      });
+    }
     if (rejection) {
       metrics?.validationFailures.inc({ code: rejection });
       logger?.warn({

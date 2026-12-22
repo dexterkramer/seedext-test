@@ -63,7 +63,7 @@ The worker reserves input and output in PostgreSQL before a call and releases th
 
 Retries reuse only valid chunks matching the exact input, speaker mapping, run, tenant, meeting, transcript hash, counter, prompt/schema, model and configuration. Exact duplicates combine evidence. Unresolved assignments or dates stay separate for review. Truncated or invalid output cannot become a completed artifact. Only finalization publishes drafts. Exhausting a required extraction budget stops the run with `BUDGET_EXHAUSTED` and disables retry. An ordinary failure can be retried within the remaining budget.
 
-**OpenAI prompt upgrades.** Finish active runs and any intended retries before moving from `extract-1` to `extract-2`. Deploy the API and worker together. The new profile cannot resume old runs. Existing results remain visible. To try the bilingual prompt, select a meeting without a prior run or use a fresh live project as described in the [OpenAI guide](README.md#optional-openai-extraction). The simulator still uses `rules-1`.
+**OpenAI prompt upgrades.** Finish active runs and any intended retries before moving to `extract-3`. Deploy the API and worker together. The new profile cannot resume old runs. Existing results remain visible. To try the updated date contract, select a meeting without a prior run or use a fresh live project as described in the [OpenAI guide](README.md#optional-openai-extraction). The simulator still uses `rules-1`.
 
 ### Bounded model routing
 
@@ -202,6 +202,8 @@ For a complete response marked `invalid`, inspect the [m-004 ledger query](scrip
 
 - `UNKNOWN_SOURCE` means a turn is outside the supplied set. `UNSUPPORTED_SPEAKER` means the assignee did not speak in the cited turns. `UNSUPPORTED_DATE` means the ISO date was absent from those turns.
 - Schema and format codes describe structural violations. `RESOLUTION_FAILED` covers unexpected resolver errors. Truncation, quota and SDK failures before a complete response are separate outcomes.
+
+For `extract-3`, an invalid or unsupported supplied deadline on an otherwise valid action becomes null. Check `dropped_dates` in the SQL report, the worker event `extraction.dates_dropped`, or `seedext_extraction_dropped_dates_total` by reason. Counts distinguish invalid values from valid dates absent from the cited turns. The values themselves are never included. A missing required field, unknown source or unsubstantiated speaker still rejects the response. Historic runs retain their original diagnostics.
 
 Each model call has a seven-second timeout and no SDK retries. Temporal manages retries. The ledger records the selected model, reported input (including any reported cached portion) and output. Missing usage falls back to estimates. When parsing or transport fails before usage reaches the adapter, the full reservation remains charged. The graph controls read-only evidence access. Models cannot execute tools. See the [Luna benchmark](BENCHMARK.md) for one live sample. For a different model use a fresh Compose project to isolate pinned runs and artifacts.
 

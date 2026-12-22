@@ -36,3 +36,18 @@ A separate fresh Compose project ran one more Chrome extraction with the same mo
 The [ledger](scripts/openai/m004.sql), worker warning and Prometheus counter agreed on one rejection. Its 7199 tokens are included in the 34804 total. The first failing field was an action's `dueDate`. The provider schema allows a string or null. The local schema additionally requires a valid ISO calendar date. This failed before checking for literal support in the cited turns (`UNSUPPORTED_DATE`). No turn in any block contained a YYYY-MM-DD date and all accepted actions had null deadlines. A relative expression or malformed date could explain the result. The rejected value is intentionally unavailable.
 
 The fourth block passed on its first call. The five earlier rejections had no diagnostic codes and cannot be attributed retrospectively. Variation across two runs cannot establish a quality or efficiency improvement. A future experiment could require null whenever the block contains no literal ISO date, while retaining local checks. This rerun changed diagnostics only.
+
+## Date contract on m-004
+
+One fresh Chrome run with GPT-6 Luna, the same reasoning and budget settings and the new `extract-3 / compact-v2` contract. The original profiles and databases were kept separate. Durations exclude manual waiting.
+
+| Profile               | Calls | Invalid responses | Input (cached subset) | Output | Total tokens | Seconds | Actions / decisions |
+| --------------------- | ----: | ----------------: | --------------------: | -----: | -----------: | ------: | ------------------: |
+| extract-2 initial     |     9 |                 5 |         55411 (29004) |   3021 |        58432 |  36.585 |             16 / 20 |
+| extract-2 diagnostics |     5 |                 1 |          33359 (6964) |   1445 |        34804 |  20.827 |             19 / 20 |
+| extract-3             |     4 |                 0 |             26502 (0) |    901 |        27403 |  14.250 |             14 / 14 |
+
+- All four calls completed on the first attempt. No literal ISO date existed in the 1142 turns. Every action had a null deadline. The ledger, metrics and logs showed no local date removals. The fallback that clears bad dates was exercised offline and with a fake model in integration. The live sample exercised the null-only contract.
+- Compared with the diagnostic run, processing took 31.6% less time and used 21.3% fewer tokens. The input cache differed, so this is not a proportional cost saving. The first three blocks now end at s295, s596 and s899 instead of s297, s600 and s905. The one-turn overlap and full transcript coverage remain.
+- All 28 drafts had sources after reload. Actions citing s632, s774 and s1141 retained the same internal assignees across all three runs. Two likely omissions need review. The previous runs cited s432–433 and s490–491 for an inventory and a specification. Both exchanges include commitments with relative deadlines. Neither exchange was cited in the new run, and a title keyword check found no equivalent. Conversely, s629–630 and s686–687 explicitly defer decisions and no longer appear as decision sources.
+- A single run with changed chunk boundaries and variable model output cannot isolate the prompt effect or establish recall. Include commitments with relative deadlines in the next annotated evaluation and check that the action survives with a null date.

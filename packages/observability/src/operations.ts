@@ -20,6 +20,12 @@ export class Metrics {
     labelNames: ['outcome'] as const,
     registers: [this.registry],
   });
+  readonly droppedDates = new Counter({
+    name: 'seedext_extraction_dropped_dates_total',
+    help: 'Unusable deadlines cleared in validated extraction responses',
+    labelNames: ['reason'] as const,
+    registers: [this.registry],
+  });
   readonly validationFailures = new Counter({
     name: 'seedext_extraction_validation_failures_total',
     help: 'Complete extraction responses rejected by first validation error',

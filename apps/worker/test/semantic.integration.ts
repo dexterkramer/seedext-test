@@ -120,15 +120,37 @@ test('bounded LangGraph with real PostgreSQL FTS and fake OpenAI transport', asy
     },
   );
   await t.test('exact duplicates cost one call, no retrieval', async () => {
+    logs = '';
     const item = action('le', 'S1');
     const s = await scenario(
       uuid('m-002'),
-      () => facts(item, item),
+      () => ({
+        actions: [
+          { ...item, dueDate: 'private-deadline' },
+          { ...item, dueDate: '2088-07-14' },
+        ],
+        decisions: [],
+      }),
       () => assert.fail(),
     );
     await s.run();
     const state = await s.read();
     assert.equal(candidates.parse(state.result).length, 1);
+    assert.equal(candidates.parse(state.result)[0]?.dueDate, null);
+    assert.partialDeepStrictEqual(state.usage, {
+      history: [{ status: 'valid', droppedDates: { invalid: 1, unsupported: 1 } }],
+    });
+    assert.partialDeepStrictEqual(JSON.parse(logs), {
+      event: 'extraction.dates_dropped',
+      invalid: 1,
+      unsupported: 1,
+    });
+    const scrape = await metrics.registry.metrics();
+    for (const reason of ['invalid', 'unsupported'])
+      assert.ok(
+        scrape.includes('seedext_extraction_dropped_dates_total{reason="' + reason + '"} 1'),
+      );
+    assert.doesNotMatch(logs + JSON.stringify(state) + scrape, /private-deadline|2088-07-14/);
     assert.partialDeepStrictEqual(state.usage, { calls: 1, retrievalCalls: 0, escalations: 0 });
   });
   await t.test(
