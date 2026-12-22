@@ -326,7 +326,8 @@ test('date contract follows the supplied turns and drops only unjustified deadli
     pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
   });
   expect(formats[1]).toMatchObject({ enum: [null] });
-  expect(promptPrefix).toContain('extract-3');
+  expect(promptPrefix).toContain('extract-4');
+  expect(promptPrefix).toContain('Always keep the explicit action');
   expect(promptPrefix).toContain('YYYY-MM-DD');
 });
 

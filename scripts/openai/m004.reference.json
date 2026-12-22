@@ -1,0 +1,196 @@
+{
+  "meeting": "m-004",
+  "version": 1,
+  "actions": [
+    {
+      "turn": 66,
+      "label": "Chiffrer le développement de l’écran sur terminal",
+      "timing": "fin octobre",
+      "alternatives": []
+    },
+    {
+      "turn": 149,
+      "label": "Envoyer les taux d’erreur de préparation par entrepôt pour 2025",
+      "timing": "vendredi 16",
+      "alternatives": []
+    },
+    {
+      "turn": 261,
+      "label": "Envoyer les contrats des six transporteurs",
+      "timing": "lundi",
+      "alternatives": [1136]
+    },
+    {
+      "turn": 433,
+      "label": "Inventorier le parc de palettes chez les dix principaux clients",
+      "timing": "fin novembre",
+      "alternatives": []
+    },
+    {
+      "turn": 491,
+      "label": "Rédiger le cahier des charges des rendez-vous en ligne",
+      "timing": "mi-novembre",
+      "alternatives": []
+    },
+    {
+      "turn": 548,
+      "label": "Vérifier les habilitations de Tours",
+      "timing": "avant la visite",
+      "alternatives": []
+    },
+    {
+      "turn": 632,
+      "label": "Analyser la rentabilité des kits à partir des exports",
+      "timing": "mi-novembre",
+      "alternatives": []
+    },
+    {
+      "turn": 689,
+      "label": "Envoyer la note de 2019 sur les transferts",
+      "timing": "lundi",
+      "alternatives": []
+    },
+    {
+      "turn": 774,
+      "label": "Rapprocher 200 factures des lettres de voiture",
+      "timing": "fin octobre",
+      "alternatives": []
+    },
+    {
+      "turn": 858,
+      "label": "Envoyer les retours par motif après réattribution",
+      "timing": "mercredi 21",
+      "alternatives": [859, 1138]
+    },
+    {
+      "turn": 939,
+      "label": "Envoyer les plannings de septembre des trois sites",
+      "timing": "demain",
+      "alternatives": [1137]
+    },
+    {
+      "turn": 1023,
+      "label": "Extraire les délais réels des commandes spéciales de 2025",
+      "timing": "mercredi prochain",
+      "alternatives": []
+    },
+    {
+      "turn": 1080,
+      "label": "Organiser un échange avec deux clients chantier",
+      "timing": "novembre",
+      "alternatives": []
+    },
+    {
+      "turn": 1139,
+      "label": "Rédiger et envoyer le compte rendu",
+      "timing": "sous dix jours",
+      "alternatives": []
+    },
+    {
+      "turn": 1141,
+      "label": "Confirmer les dates des visites par courriel",
+      "timing": null,
+      "alternatives": []
+    }
+  ],
+  "decisions": [
+    {
+      "turn": 63,
+      "label": "Remplacer la fiche papier par le terminal en commençant par Rouen"
+    },
+    {
+      "turn": 176,
+      "label": "Supprimer le second filmage sauf pour les produits fragiles"
+    },
+    {
+      "turn": 231,
+      "label": "Donner priorité à l’interface automatique avec le messager"
+    },
+    {
+      "turn": 373,
+      "label": "Démarrer en novembre l’inventaire tournant des fortes rotations"
+    },
+    {
+      "turn": 488,
+      "label": "Retenir le principe des rendez-vous en ligne"
+    },
+    {
+      "turn": 602,
+      "label": "Remettre en stock les chutes de plus d’un mètre avec un code dédié"
+    },
+    {
+      "turn": 716,
+      "label": "Annuler les reliquats de plus de trente jours après message au client"
+    },
+    {
+      "turn": 800,
+      "label": "Suivre mensuellement ponctualité, casse et litiges par transporteur"
+    },
+    {
+      "turn": 855,
+      "label": "Exclure les habilitations du diagnostic"
+    },
+    {
+      "turn": 884,
+      "label": "Exclure la maintenance des chariots"
+    },
+    {
+      "turn": 909,
+      "label": "Exclure l’intérim"
+    },
+    {
+      "turn": 966,
+      "label": "Bloquer la préparation si le lot ne correspond pas à la commande"
+    },
+    {
+      "turn": 992,
+      "label": "Exclure les opérations promotionnelles"
+    },
+    {
+      "turn": 1049,
+      "label": "Cibler quinze fournisseurs supplémentaires en 2027"
+    },
+    {
+      "turn": 1132,
+      "label": "Exclure la gestion des déchets"
+    }
+  ],
+  "exclusions": [
+    {
+      "turn": 319,
+      "label": "Engagement remplacé par la réattribution en 857–859"
+    },
+    {
+      "turn": 396,
+      "label": "Offre conditionnelle sans demande précise"
+    },
+    {
+      "turn": 629,
+      "label": "Décision explicitement différée"
+    },
+    {
+      "turn": 659,
+      "label": "Inscription pour étude seulement"
+    },
+    {
+      "turn": 686,
+      "label": "Aucun arbitrage à ce stade"
+    },
+    {
+      "turn": 743,
+      "label": "Arbitrage différé"
+    },
+    {
+      "turn": 822,
+      "label": "Simple piste pour la saisie des motifs de casse"
+    },
+    {
+      "turn": 829,
+      "label": "Étude en attente de chiffres"
+    },
+    {
+      "turn": 1135,
+      "label": "Récapitulatif de trois actions, sans nouvelle obligation"
+    }
+  ]
+}

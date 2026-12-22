@@ -784,3 +784,21 @@ access for drafts. Assignment alone confers no rights.
   passed 89 Node and 1 React test. pnpm test:operations passed 2 and pnpm test:e2e
   passed 1 Chrome journey. No final failures or skips. Vite bundle warning
   persists. No regression containers or volumes remained after the Compose warning.
+
+## Post-submission — Relative deadlines and m-004 reference (benchmark only)
+
+- Versioned the OpenAI prompt as extract-4 to retain commitments when dates
+  are uncertain. Kept compact-v2 and literal-only validation. Updated the
+  prompt assertion. Relative date calculation remains a proposal.
+- Annotated 15 actions, 15 decisions and nine exclusions before the new run.
+  Scored four saved runs via node scripts/openai/score-m004.mjs PROJECT
+  using read-only PostgreSQL queries and one-to-one type and citation matches.
+  This agent-authored reference needs independent review.
+- Built and launched isolated Compose. One live Chrome extraction via HTTP,
+  PostgreSQL, RabbitMQ, Temporal and Luna completed in 15.283 s, four calls,
+  27,831 tokens, no retries. Both missed actions returned. Overall recall rose
+  from 90% to 96.7% versus extract-3, precision fell from 96.4% to 74.4%.
+  See [benchmark](BENCHMARK.md) for the extra drafts and limitations.
+  Restored seedext-luna and stopped comparison projects.
+- No automated tests or regression suites executed at the user's request.
+  The live measurement does not establish a regression pass.
